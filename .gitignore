@@ -1,0 +1,29 @@
+# Local secrets: the real database password and SMTP key. Never commit this;
+# .env.example is the committed template (Render injects the real values).
+.env
+.env.*
+!.env.example
+
+# Agent and editor state.
+.freebuff/
+.cloud-attachments/
+.vscode/
+.idea/
+
+# Runtime data: user photos, chat attachments and voice notes. The .htaccess
+# guards stay tracked so uploads/ is never executable on any host.
+uploads/*
+!uploads/.htaccess
+!uploads/chat/
+uploads/chat/*
+!uploads/chat/.htaccess
+
+# Logs and local screenshots.
+*.log
+brutal-*.png
+screenshot*.png
+
+# OS and tooling noise.
+.DS_Store
+Thumbs.db
+node_modules/

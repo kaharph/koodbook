@@ -1,0 +1,117 @@
+# Render terminates TLS in front of this container, so PHP only sees plain HTTP.
+# Map the forwarded scheme (and our own $https) onto the HTTPS FastCGI variable
+# config.php reads to mark session cookies Secure.
+map $http_x_forwarded_proto $koodbook_https {
+    default "";
+    https   "on";
+}
+
+server {
+    # start.sh substitutes ${PORT} with Render's port before nginx starts.
+    listen ${PORT} default_server;
+    server_name _;
+    root /var/www/html;
+    index index.php index.html;
+
+    server_tokens off;
+
+    # Chat attachments go up to 25 MB, plus multipart overhead.
+    client_max_body_size 32m;
+
+    # Security headers, mirroring .htaccess so the two deployments behave alike.
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # Every script is a file under assets/, so script-src needs no inline
+    # exception. Inline style attributes stay allowed because components set
+    # them. connect-src allows the chat socket over ws:// or wss://.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'" always;
+    add_header Cross-Origin-Resource-Policy "same-origin" always;
+    add_header Cross-Origin-Opener-Policy "same-origin" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;
+    # Voice notes need the microphone and calls need the camera; keep them
+    # limited to this origin so getUserMedia can prompt instead of failing.
+    add_header Permissions-Policy "camera=(self), microphone=(self), geolocation=()" always;
+
+    # Cheap container probe that never touches PHP or MySQL.
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Dot files and dot folders (.env, .git/, editor swaps). Certificate
+    # validation still needs its well-known folder.
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+
+    # Folders that PHP only ever includes, plus the build-time docker/ configs.
+    location ~ ^/(tests|includes|migrations|docker)(/|$) {
+        deny all;
+    }
+
+    # Source files, data dumps and notes are never served.
+    location ~* \.(sql|md|log|ini|sh|bat|bak|dist|example|template|conf|yml|yaml|lock)$ {
+        deny all;
+    }
+
+    # Uploads are data, never code. On Apache uploads/.htaccess switches the
+    # PHP engine off; nginx only runs files it is told to, so denying the
+    # executable extensions is the equivalent safeguard.
+    location ~* ^/uploads/.*\.(php[0-9]?|phtml|phar|pl|py|cgi|sh|bat|htaccess)$ {
+        deny all;
+    }
+
+    # Private chat attachments are read only through chat_attachment.php, which
+    # checks that the viewer is a member of the conversation. Without this rule
+    # the random file names would be downloadable by anyone who learned one;
+    # the regex also covers the bare folder name without a trailing slash.
+    location ~ ^/uploads/chat(/|$) {
+        deny all;
+    }
+
+    # Build files belong to the image, not to the web root.
+    location ~ ^/(Dockerfile|\.dockerignore|docker-compose\.ya?ml)$ {
+        deny all;
+    }
+
+    # Live chat, typing indicators and WebRTC signalling: upgrade to the socket
+    # server inside this container. Long timeouts keep idle-but-open chats alive.
+    location /ws {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+    }
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        include fastcgi_params;
+        fastcgi_pass 127.0.0.1:9000;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        # FastCGI does not forward request headers automatically; config.php
+        # needs these to build correct absolute URLs and Secure cookies.
+        fastcgi_param HTTP_X_FORWARDED_PROTO $http_x_forwarded_proto;
+        fastcgi_param HTTP_X_FORWARDED_FOR $proxy_add_x_forwarded_for;
+        fastcgi_param HTTPS $koodbook_https;
+        fastcgi_read_timeout 60s;
+    }
+
+    # Front controller: the app is a flat set of PHP files.
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~* \.(css|js|png|jpg|jpeg|gif|ico|svg|webp|woff|woff2|ttf|mp4|webm)$ {
+        expires 7d;
+        access_log off;
+    }
+}

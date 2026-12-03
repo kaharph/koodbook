@@ -1,0 +1,1234 @@
+/* =====================================================================
+ * Neobrutalist layer for Koodbook.
+ *
+ * Loaded after style.css and inert unless <html data-theme="brutal">.
+ * Add data-brutal-tone="dark" for the dark neobrutalist variant. The green
+ * (default) and dark themes are untouched: every rule below is scoped.
+ *
+ * Shared shadow tokens keep the component rules short, and the mobile block
+ * only swaps the tokens: 2px borders stay, offsets shrink.
+ * ===================================================================== */
+
+/* Self-hosted OFL fonts. The families are used only under [data-theme="brutal"],
+   so light/dark visitors never download these files. Licences sit alongside. */
+@font-face {
+  font-family: "Koodbook Display";
+  src: url("fonts/archivo-black-latin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Koodbook Sans";
+  src: url("fonts/space-grotesk-latin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Koodbook Sans";
+  src: url("fonts/space-grotesk-latin-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Koodbook Sans";
+  src: url("fonts/space-grotesk-latin-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+[data-theme="brutal"] {
+  --brutal-ink: #111111;          /* borders, shadows and body text */
+  --brutal-on-accent: #111111;    /* text on yellow/pink/blue */
+  --brutal-on-danger: #FFFCF2;    /* text on red */
+  --brutal-focus: #FFF8D8;        /* focused input fill */
+  --brutal-dot: rgba(17, 17, 17, 0.1);
+  --brutal-paper: #F6F1E3;
+  --brutal-card: #FFFCF2;
+  --brutal-yellow: #FFD84D;
+  --brutal-pink: #FFA6C9;
+  --brutal-blue: #9BD1FF;
+  --brutal-red: #D92D20;
+  --brutal-shadow: 4px 4px 0 var(--brutal-ink);
+  --brutal-shadow-sm: 3px 3px 0 var(--brutal-ink);
+  --brutal-shadow-xs: 2px 2px 0 var(--brutal-ink);
+  --brutal-shadow-mini: 1px 1px 0 var(--brutal-ink);
+
+  /* Reuse the base variables so untouched components inherit the palette. */
+  --ivory: var(--brutal-paper);
+  --white: var(--brutal-card);
+  --charcoal: var(--brutal-ink);
+  --muted: #3D3D3D;
+  --border: var(--brutal-ink);
+  --border-light: var(--brutal-ink);
+  --green-fill: var(--brutal-yellow);
+  --green-fill-hover: #F2C63A;
+  --green-forest: var(--brutal-ink);
+  --green-accent: var(--brutal-on-accent);
+  --danger: var(--brutal-red);
+  --danger-soft: #FFD9D4;
+  --saved: #8A5A12;
+  --radius: 0px;
+  --radius-sm: 0px;
+  --shadow: var(--brutal-shadow-sm);
+}
+
+/* Ink becomes cream, so every border/shadow/text using it flips in one place.
+   Accent surfaces keep their own dark text through --brutal-on-accent. */
+[data-theme="brutal"][data-brutal-tone="dark"] {
+  color-scheme: dark;
+  --brutal-paper: #101010;
+  --brutal-card: #1B1B1B;
+  --brutal-ink: #F4EFE3;
+  --brutal-on-accent: #111111;
+  --brutal-focus: #2E2A1C;
+  --brutal-dot: rgba(244, 239, 227, 0.12);
+  --brutal-red: #FF6B5E;
+  --brutal-on-danger: #111111;
+  --muted: #C9C2B4;
+  --danger-soft: #3B201C;
+  --saved: #E3B65F;
+}
+
+[data-theme="brutal"] body {
+  background-color: var(--brutal-paper);
+  background-image: radial-gradient(var(--brutal-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+  color: var(--brutal-ink);
+  font-family: "Koodbook Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+[data-theme="brutal"] button,
+[data-theme="brutal"] input,
+[data-theme="brutal"] select,
+[data-theme="brutal"] textarea { font-family: inherit; }
+
+[data-theme="brutal"] .brand,
+[data-theme="brutal"] h1,
+[data-theme="brutal"] h2,
+[data-theme="brutal"] h3,
+[data-theme="brutal"] .post-title,
+[data-theme="brutal"] .feed-heading h2 {
+  font-family: "Koodbook Display", "Koodbook Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+/* Heavier, squared line icons; filled dots in "more" are untouched. */
+[data-theme="brutal"] .icon {
+  stroke-width: 2.4;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+[data-theme="brutal"] .brand-name span { color: var(--brutal-ink); opacity: 1; }
+
+/* ---------- Header ---------- */
+
+[data-theme="brutal"] .topbar {
+  background: var(--brutal-card);
+  border-bottom: 2px solid var(--brutal-ink);
+  box-shadow: 0 3px 0 var(--brutal-ink);
+}
+
+[data-theme="brutal"] .brand-mark {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  box-shadow: var(--brutal-shadow-xs);
+  color: var(--brutal-on-accent);
+  font-weight: 400;
+}
+
+[data-theme="brutal"] .mention-menu { border: 2px solid var(--brutal-ink); border-radius: 0; background: var(--brutal-card); box-shadow: var(--brutal-shadow); }
+
+[data-theme="brutal"] .mention-option.is-active,
+[data-theme="brutal"] .mention-option:hover { background: var(--brutal-focus); color: var(--brutal-ink); }
+
+[data-theme="brutal"] .top-search input,
+[data-theme="brutal"] .new-chat-search {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background-color: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .top-search-submit {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-ink);
+  color: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .top-search input::placeholder,
+[data-theme="brutal"] .new-chat-search::placeholder {
+  color: var(--brutal-ink);
+  opacity: 0.65;
+}
+
+[data-theme="brutal"] .top-search input:focus,
+[data-theme="brutal"] .new-chat-search:focus {
+  border-color: var(--brutal-ink);
+  background-color: var(--brutal-focus);
+  color: var(--brutal-ink);
+  outline: none;
+}
+
+[data-theme="brutal"] .top-search input:focus::placeholder,
+[data-theme="brutal"] .new-chat-search:focus::placeholder {
+  color: var(--brutal-ink);
+  opacity: 0.65;
+}
+
+/* Search fields added outside the header and message picker get the same
+   squared, high-contrast treatment. */
+[data-theme="brutal"] .search-field {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .search-field::placeholder {
+  color: var(--brutal-ink);
+  opacity: 0.65;
+}
+
+[data-theme="brutal"] .search-field:focus {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-focus);
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .search-field:focus::placeholder {
+  color: var(--brutal-ink);
+  opacity: 0.65;
+}
+
+/* Several pages put the field's shape in an inline style; one rule squares
+   every one of them. Inline widths and paddings still decide the layout. */
+[data-theme="brutal"] input[style]:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+[data-theme="brutal"] select[style],
+[data-theme="brutal"] textarea[style] {
+  border: 2px solid var(--brutal-ink) !important;
+  border-radius: 0 !important;
+  background: var(--brutal-card) !important;
+  color: var(--brutal-ink) !important;
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] input[style]:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):focus,
+[data-theme="brutal"] select[style]:focus,
+[data-theme="brutal"] textarea[style]:focus {
+  background: var(--brutal-focus) !important;
+  outline: none;
+}
+
+[data-theme="brutal"] .top-nav-link {
+  border: 2px solid transparent;
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .top-nav-link:hover,
+[data-theme="brutal"] .top-nav-link.active,
+[data-theme="brutal"] .top-nav-link[aria-expanded="true"] {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .top-nav-link.active svg { stroke: var(--brutal-on-accent); }
+
+[data-theme="brutal"] .user-menu-count { color: var(--brutal-on-danger); }
+
+[data-theme="brutal"] .nav-count {
+  border: 2px solid var(--brutal-ink);
+  background: var(--brutal-pink);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-mini);
+  font-weight: 700;
+}
+
+[data-theme="brutal"] .theme-toggle {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .theme-toggle:hover,
+[data-theme="brutal"] .theme-toggle:focus-visible {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-blue);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow);
+  transform: translate(-1px, -1px);
+}
+
+[data-theme="brutal"] .theme-toggle:focus-visible {
+  outline: 3px solid var(--brutal-pink);
+  outline-offset: 3px;
+}
+
+[data-theme="brutal"] .theme-toggle:active {
+  box-shadow: var(--brutal-shadow-mini);
+  transform: translate(1px, 1px);
+}
+
+[data-theme="brutal"][data-brutal-tone="dark"] .theme-toggle .icon-sun { display: block; }
+[data-theme="brutal"][data-brutal-tone="dark"] .theme-toggle .icon-moon { display: none; }
+
+[data-theme="brutal"] .user-menu-trigger { border-radius: 0; }
+
+[data-theme="brutal"] .user-menu-trigger:hover,
+[data-theme="brutal"] .user-menu-trigger[aria-expanded="true"] {
+  box-shadow: 0 0 0 2px var(--brutal-ink);
+}
+
+[data-theme="brutal"] .avatar,
+[data-theme="brutal"] .avatar-small,
+[data-theme="brutal"] .avatar-xl {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+/* The profile hero and editor bump the avatar to a 4px white frame. */
+[data-theme="brutal"] .profile-card.has-banner .profile-avatar .avatar,
+[data-theme="brutal"] .profile-editor-avatar .avatar-xl {
+  border: 2px solid var(--brutal-ink);
+  box-sizing: border-box;
+}
+
+[data-theme="brutal"] .nav-cta {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  box-shadow: var(--brutal-shadow-xs);
+  color: var(--brutal-on-accent) !important;
+}
+
+[data-theme="brutal"] .nav-cta:hover { background: var(--brutal-blue); }
+
+[data-theme="brutal"] .compose-open {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .compose-open:hover { background: var(--brutal-blue); }
+
+[data-theme="brutal"] .composer-modal {
+  border: 3px solid var(--brutal-ink);
+  border-radius: 0;
+  box-shadow: var(--brutal-shadow);
+}
+
+[data-theme="brutal"] .composer-modal-close {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-mini);
+}
+
+[data-theme="brutal"] .composer-modal-close:hover { background: var(--brutal-pink); color: var(--brutal-on-accent); }
+
+[data-theme="brutal"] .mobile-nav {
+  background: var(--brutal-card);
+  border-bottom: 2px solid var(--brutal-ink);
+  box-shadow: var(--brutal-shadow);
+}
+
+[data-theme="brutal"] .mobile-nav-link {
+  border: 2px solid transparent;
+  border-radius: 0;
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .mobile-nav-link:hover,
+[data-theme="brutal"] .mobile-nav-link.active {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+/* ---------- Menus ---------- */
+
+[data-theme="brutal"] .card-menu-panel,
+[data-theme="brutal"] .emoji-picker,
+[data-theme="brutal"] .message-actions-menu,
+[data-theme="brutal"] .comment-react-palette,
+[data-theme="brutal"] .conversation-menu-panel {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  box-shadow: var(--brutal-shadow);
+  background: var(--brutal-card);
+}
+
+[data-theme="brutal"] .card-menu-item,
+[data-theme="brutal"] .message-menu-item,
+[data-theme="brutal"] .emoji-item,
+[data-theme="brutal"] .comment-react-palette button,
+[data-theme="brutal"] .conversation-menu-item {
+  border-radius: 0;
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .card-menu-item:hover,
+[data-theme="brutal"] .card-menu-item:focus-visible,
+[data-theme="brutal"] .message-menu-item:hover,
+[data-theme="brutal"] .message-menu-item:focus-visible,
+[data-theme="brutal"] .conversation-menu-item:hover,
+[data-theme="brutal"] .conversation-menu-item:focus-visible {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .card-menu-danger { color: var(--danger); }
+
+[data-theme="brutal"] .conversation-menu[open] > summary,
+[data-theme="brutal"] .conversation-list-menu > summary {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .conversation-menu[open] > summary {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+/* The sidebar trigger sits on a possibly yellow active row, so its hover/open
+   fill is pink rather than yellow to keep the button and icon distinct. */
+[data-theme="brutal"] .conversation-list-menu > summary:hover,
+[data-theme="brutal"] .conversation-list-menu > summary:focus-visible,
+[data-theme="brutal"] .conversation-list-menu[open] > summary {
+  background: var(--brutal-pink);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .conversation-list-panel {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  box-shadow: var(--brutal-shadow);
+  background: var(--brutal-card);
+}
+
+[data-theme="brutal"] .conversation-list-panel .conversation-menu-item {
+  border: 2px solid transparent;
+}
+
+[data-theme="brutal"] .conversation-list-panel .conversation-menu-item:hover,
+[data-theme="brutal"] .conversation-list-panel .conversation-menu-item:focus-visible {
+  border-color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .conversation-menu-item.is-danger { color: var(--danger); }
+
+[data-theme="brutal"] .conversation-menu-item.is-danger:hover,
+[data-theme="brutal"] .conversation-menu-item.is-danger:focus-visible {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+[data-theme="brutal"] .conversation-menu-divider {
+  height: 2px;
+  background: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .user-menu-skin .skin-toggle-state {
+  color: currentColor;
+  opacity: 0.7;
+}
+
+[data-theme="brutal"] .skin-switch {
+  width: 36px;
+  height: 20px;
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+[data-theme="brutal"] .skin-switch::after {
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--brutal-ink);
+  box-shadow: none;
+}
+
+[data-theme="brutal"] [data-skin-toggle][aria-checked="true"] .skin-switch {
+  background: var(--brutal-blue);
+}
+
+[data-theme="brutal"] [data-skin-toggle][aria-checked="true"] .skin-switch::after {
+  transform: translateX(16px);
+}
+
+[data-theme="brutal"] .message-menu-danger:hover,
+[data-theme="brutal"] .message-menu-danger:focus-visible {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ---------- Buttons ---------- */
+
+[data-theme="brutal"] .button,
+[data-theme="brutal"] .card-menu-trigger,
+[data-theme="brutal"] .copy-btn {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-sm);
+  font-weight: 700;
+}
+
+[data-theme="brutal"] .button:hover,
+[data-theme="brutal"] .button:focus-visible,
+[data-theme="brutal"] .card-menu-trigger:hover,
+[data-theme="brutal"] .copy-btn:hover {
+  background: var(--brutal-blue);
+  color: var(--brutal-on-accent);
+  transform: translate(-1px, -1px);
+  box-shadow: var(--brutal-shadow);
+}
+
+[data-theme="brutal"] .card-menu-trigger { box-shadow: var(--brutal-shadow-xs); }
+
+[data-theme="brutal"] .button-secondary { background: var(--brutal-card); color: var(--brutal-ink); }
+[data-theme="brutal"] .button-secondary:hover { background: var(--brutal-pink); color: var(--brutal-on-accent); }
+
+[data-theme="brutal"] .new-chat-group-link {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-sm);
+  font-weight: 700;
+}
+
+[data-theme="brutal"] .new-chat-group-link:hover,
+[data-theme="brutal"] .new-chat-group-link:focus-visible {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-blue);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow);
+  transform: translate(-1px, -1px);
+}
+
+[data-theme="brutal"] .new-chat-group-link:focus-visible {
+  outline: 3px solid var(--brutal-pink);
+  outline-offset: 3px;
+}
+
+[data-theme="brutal"] .new-chat-group-link:active {
+  box-shadow: var(--brutal-shadow-mini);
+  transform: translate(1px, 1px);
+}
+
+[data-theme="brutal"] .to-top {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .to-top:hover,
+[data-theme="brutal"] .to-top:focus-visible {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-blue);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow);
+  transform: translate(-1px, -1px);
+}
+
+[data-theme="brutal"] .to-top:focus-visible {
+  outline: 3px solid var(--brutal-pink);
+  outline-offset: 3px;
+}
+
+[data-theme="brutal"] .to-top:active {
+  box-shadow: var(--brutal-shadow-mini);
+  transform: translate(1px, 1px);
+}
+
+[data-theme="brutal"] .button-danger {
+  background: var(--brutal-red);
+  color: var(--brutal-on-danger);
+}
+
+[data-theme="brutal"] .button-danger:hover,
+[data-theme="brutal"] .button-danger:focus-visible {
+  background: #B3261E;
+  color: var(--brutal-on-danger);
+}
+
+[data-theme="brutal"] .action-button {
+  border: 2px solid transparent;
+  border-radius: 0;
+  color: var(--brutal-ink);
+  font-weight: 700;
+}
+
+[data-theme="brutal"] .action-button:hover,
+[data-theme="brutal"] .action-button:focus-visible {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .action-button.is-liked { color: var(--danger); }
+[data-theme="brutal"] .action-button.is-bookmarked { color: var(--saved); }
+
+/* ---------- Pills, tabs, labels ---------- */
+
+[data-theme="brutal"] .type-tab,
+[data-theme="brutal"] .tag-chip,
+[data-theme="brutal"] .chip-link,
+[data-theme="brutal"] .new-chat-toggle,
+[data-theme="brutal"] .breadcrumb a.breadcrumb-home {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-weight: 700;
+}
+
+[data-theme="brutal"] .type-tab:hover,
+[data-theme="brutal"] .type-tab.active,
+[data-theme="brutal"] .tag-chip:hover,
+[data-theme="brutal"] .chip-link:hover,
+[data-theme="brutal"] .new-chat-toggle:hover,
+[data-theme="brutal"] .new-chat[open] .new-chat-toggle {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  border-color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+/* Status pills keep the semantic tints the app assigns; only the shape
+   changes, so admin role/status/report pills stay readable. */
+[data-theme="brutal"] .qa-status,
+[data-theme="brutal"] .type-pill {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  font-weight: 700;
+}
+
+[data-theme="brutal"] .qa-status { text-transform: uppercase; letter-spacing: 0.03em; }
+
+/* Post-card type pills sit on the card, so they drop the light pastel tint. */
+[data-theme="brutal"] .post .type-pill {
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .tag-chip-language {
+  background: var(--brutal-blue);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .more-link {
+  color: var(--brutal-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+  font-weight: 700;
+}
+
+[data-theme="brutal"] .more-link:hover { background: var(--brutal-yellow); color: var(--brutal-on-accent); }
+
+[data-theme="brutal"] .side-link {
+  border: 2px solid transparent;
+  border-radius: 0;
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .side-link:hover {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .side-link.active,
+[data-theme="brutal"] .side-link.selected {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-xs);
+  font-weight: 700;
+}
+
+/* Surfaces built from the lime accent go yellow-on-ink instead, so their
+   dark green text never lands on the new ink accent. */
+[data-theme="brutal"] mark,
+[data-theme="brutal"] .notification-type-follow,
+[data-theme="brutal"] .notification-type-answer_accepted,
+[data-theme="brutal"] .notification-type-room_invite,
+[data-theme="brutal"] .pin-badge {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .pin-badge {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+[data-theme="brutal"] .setup-progress li.is-done .setup-progress-dot,
+[data-theme="brutal"] .onboarding-step.is-done .onboarding-check {
+  background: var(--brutal-yellow);
+  border-color: var(--brutal-ink);
+  color: var(--brutal-on-accent);
+  border-radius: 0;
+}
+
+[data-theme="brutal"] .setup-progress li.is-current .setup-progress-dot {
+  background: var(--brutal-ink);
+  border-color: var(--brutal-ink);
+  color: var(--brutal-card);
+  border-radius: 0;
+}
+
+[data-theme="brutal"] .user-name.is-admin {
+  color: var(--brutal-pink);
+  font-weight: 700;
+}
+
+[data-theme="brutal"] .room-list-unread {
+  border-radius: 0;
+  background: var(--brutal-pink);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .side-heading,
+[data-theme="brutal"] .sidebar-title {
+  color: var(--brutal-ink);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ---------- Cards, feed ---------- */
+
+[data-theme="brutal"] .card,
+[data-theme="brutal"] .alert {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow);
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .alert.error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+[data-theme="brutal"] .skip-link {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+[data-theme="brutal"] .feed-heading h2 {
+  text-transform: uppercase;
+}
+
+[data-theme="brutal"] .post-title { letter-spacing: -0.01em; }
+
+[data-theme="brutal"] .title-link { color: var(--brutal-ink); }
+
+[data-theme="brutal"] .title-link:hover {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+[data-theme="brutal"] .post-stats,
+[data-theme="brutal"] .post-actions { border-bottom: 2px solid var(--brutal-ink); }
+
+/* Text controls only: settings checkboxes and file pickers stay native. */
+[data-theme="brutal"] .composer-head textarea,
+[data-theme="brutal"] .composer-bottom input[type=text],
+[data-theme="brutal"] .composer-bottom select,
+[data-theme="brutal"] .composer-bottom textarea,
+[data-theme="brutal"] .composer-fields input,
+[data-theme="brutal"] .composer-fields textarea,
+[data-theme="brutal"] .comment-form input,
+[data-theme="brutal"] .message-form textarea,
+[data-theme="brutal"] .group-create-form input[type="text"],
+[data-theme="brutal"] .group-create-search input[type="search"],
+[data-theme="brutal"] .group-settings-form .field input,
+[data-theme="brutal"] .auth-card input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+[data-theme="brutal"] .auth-card select,
+[data-theme="brutal"] .auth-card textarea {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .composer-head textarea:focus,
+[data-theme="brutal"] .composer-bottom input:focus,
+[data-theme="brutal"] .composer-bottom select:focus,
+[data-theme="brutal"] .composer-bottom textarea:focus,
+[data-theme="brutal"] .composer-fields input:focus,
+[data-theme="brutal"] .composer-fields textarea:focus,
+[data-theme="brutal"] .comment-form input:focus,
+[data-theme="brutal"] .message-form textarea:focus,
+[data-theme="brutal"] .group-create-form input[type="text"]:focus,
+[data-theme="brutal"] .group-create-search input[type="search"]:focus,
+[data-theme="brutal"] .group-settings-form .field input:focus,
+[data-theme="brutal"] .auth-card input:focus,
+[data-theme="brutal"] .auth-card select:focus,
+[data-theme="brutal"] .auth-card textarea:focus {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-focus);
+  outline: none;
+}
+
+[data-theme="brutal"] .group-create-person {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+[data-theme="brutal"] .group-create-person:hover,
+[data-theme="brutal"] .group-create-person:focus-within {
+  background: var(--brutal-paper);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .group-create-person input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--brutal-yellow);
+}
+
+[data-theme="brutal"] .post-gallery img,
+[data-theme="brutal"] .post-media img {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+[data-theme="brutal"] .code-block {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  box-shadow: var(--brutal-shadow);
+}
+
+[data-theme="brutal"] .code-block-head { border-bottom: 2px solid var(--brutal-ink); }
+
+/* ---------- Comments ---------- */
+
+[data-theme="brutal"] .comment-bubble {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .comment-menu-trigger,
+[data-theme="brutal"] .comment-like,
+[data-theme="brutal"] .comment-react-toggle,
+[data-theme="brutal"] .comment-reaction,
+[data-theme="brutal"] .message-reaction {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .comment-like,
+[data-theme="brutal"] .comment-react-toggle { padding: 2px 7px; }
+
+[data-theme="brutal"] .comment-like:hover,
+[data-theme="brutal"] .comment-react-toggle:hover,
+[data-theme="brutal"] .comment-reaction:hover,
+[data-theme="brutal"] .message-reaction:hover {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .comment-like.is-liked { color: var(--danger); }
+[data-theme="brutal"] .message-reaction.is-mine {
+  background: var(--brutal-blue);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .comment-reply-toggle {
+  padding: 2px 8px;
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+}
+
+/* ---------- Chat ---------- */
+
+[data-theme="brutal"] .messages-inbox-head { border-bottom: 2px solid var(--brutal-ink); }
+
+/* Back links at the top of the Messages subpages and project rooms. */
+[data-theme="brutal"] .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 5px 9px;
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-xs);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+[data-theme="brutal"] .back-link:hover,
+[data-theme="brutal"] .back-link:focus-visible {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-sm);
+  transform: translate(-1px, -1px);
+  text-decoration: none;
+}
+
+[data-theme="brutal"] .back-link:focus-visible {
+  outline: 3px solid var(--brutal-pink);
+  outline-offset: 2px;
+}
+
+/* Group avatars are square tiles in this skin, with squared member photos. */
+[data-theme="brutal"] .group-chat-avatar,
+[data-theme="brutal"] .conversation-group-avatar {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-xs);
+  overflow: hidden;
+}
+
+[data-theme="brutal"] .group-avatar-stack .avatar {
+  border-radius: 0;
+  border-color: var(--brutal-card);
+}
+
+[data-theme="brutal"] .unread-dot { background: var(--brutal-ink); }
+
+[data-theme="brutal"] .conversation {
+  border: 2px solid transparent;
+  border-radius: 0;
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .conversation:hover {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-paper);
+}
+
+[data-theme="brutal"] .conversation.active {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  box-shadow: none;
+}
+
+[data-theme="brutal"] .conversation.active small,
+[data-theme="brutal"] .conversation.active .conversation-preview {
+  color: var(--brutal-on-accent);
+  opacity: 0.75;
+}
+
+[data-theme="brutal"] .conversation-unread {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-pink);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .message-bubble {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .message-row.is-jump-target .message-bubble {
+  outline: 4px solid var(--brutal-pink);
+  outline-offset: 3px;
+}
+
+[data-theme="brutal"] .from-peer .message-bubble { background: var(--brutal-card); color: var(--brutal-ink); }
+
+[data-theme="brutal"] .from-me .message-bubble {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .from-me .message-file-size { color: var(--brutal-on-accent); opacity: 0.75; }
+[data-theme="brutal"] .from-me .message-reply-label,
+[data-theme="brutal"] .from-me .message-reply-preview { color: var(--brutal-ink); }
+
+[data-theme="brutal"] .message-file,
+[data-theme="brutal"] .message-media {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .message-media-stack .message-media {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-sm);
+}
+
+[data-theme="brutal"] .message-media-stack .message-media img,
+[data-theme="brutal"] .message-media-stack .message-media video,
+[data-theme="brutal"] .message-media img,
+[data-theme="brutal"] .message-media video { border-radius: 0; }
+
+[data-theme="brutal"] .message-icon-button,
+[data-theme="brutal"] .emoji-toggle {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .emoji-toggle:hover,
+[data-theme="brutal"] .emoji-toggle:focus-visible,
+[data-theme="brutal"] .emoji-toggle[aria-expanded="true"] {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .message-icon-button:hover,
+[data-theme="brutal"] .message-icon-button:focus-within {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+
+/* These three carry meaning in the base theme; keep it. */
+[data-theme="brutal"] .message-form .message-send {
+  border-color: var(--brutal-ink);
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .message-form .message-send:hover,
+[data-theme="brutal"] .message-form .message-send:focus-within {
+  background: var(--brutal-blue);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .message-form .composer-stop,
+[data-theme="brutal"] .message-form .composer-stop:hover,
+[data-theme="brutal"] .message-form .composer-stop:focus-within {
+  border-color: var(--brutal-red);
+  background: var(--brutal-red);
+  color: var(--brutal-on-danger);
+}
+
+[data-theme="brutal"] .message-form .composer-cancel:hover,
+[data-theme="brutal"] .message-form .composer-cancel:focus-within {
+  border-color: var(--danger);
+  background: var(--brutal-card);
+  color: var(--danger);
+}
+
+[data-theme="brutal"] .message-form { border-top: 2px solid var(--brutal-ink); }
+
+[data-theme="brutal"] .message-reply-bar {
+  border: 2px solid var(--brutal-ink);
+  border-left-width: 6px;
+  border-radius: 0;
+  background: var(--brutal-blue);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .message-reply-bar .message-reply-label,
+[data-theme="brutal"] .message-reply-bar .message-reply-preview,
+[data-theme="brutal"] .message-reply-bar .message-reply-cancel {
+  color: var(--brutal-on-accent);
+  opacity: 0.8;
+}
+
+[data-theme="brutal"] .message-reply,
+[data-theme="brutal"] .from-me .message-reply {
+  border: 2px solid var(--brutal-ink);
+  border-left-width: 5px;
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .message-reply:hover,
+[data-theme="brutal"] .message-reply:focus-visible,
+[data-theme="brutal"] .from-me .message-reply:hover,
+[data-theme="brutal"] .from-me .message-reply:focus-visible {
+  background: var(--brutal-blue);
+  color: var(--brutal-on-accent);
+}
+
+[data-theme="brutal"] .message-reply:focus-visible {
+  outline: 3px solid var(--brutal-pink);
+  outline-offset: 2px;
+}
+
+[data-theme="brutal"] .composer-file,
+[data-theme="brutal"] .composer-add {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .composer-file-thumb,
+[data-theme="brutal"] .composer-file-badge,
+[data-theme="brutal"] .composer-file-audio { border-radius: 0; }
+
+[data-theme="brutal"] .composer-file-remove {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-pink);
+  color: var(--brutal-on-accent);
+  box-shadow: var(--brutal-shadow-mini);
+}
+
+[data-theme="brutal"] .call-card {
+  background: #0E0E0E;
+  color: #FFFCF2;
+}
+
+[data-theme="brutal"] .call-card,
+[data-theme="brutal"] .call-stage {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  box-shadow: var(--brutal-shadow);
+}
+
+[data-theme="brutal"] .media-pick-round {
+  background: #101010;
+  color: #FFFCF2;
+  border-color: var(--brutal-card);
+}
+
+/* ---------- Confirmation dialog ---------- */
+
+[data-theme="brutal"] .confirm-backdrop {
+  background: rgba(17, 17, 17, 0.58);
+}
+
+[data-theme="brutal"] .confirm-panel {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow);
+}
+
+[data-theme="brutal"] .confirm-title {
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+[data-theme="brutal"] .confirm-message {
+  color: var(--brutal-ink);
+  opacity: 0.8;
+}
+
+[data-theme="brutal"] .confirm-input {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .confirm-input:focus {
+  background: var(--brutal-focus);
+  outline: none;
+}
+
+/* ---------- Alerts / toasts ---------- */
+
+[data-theme="brutal"] .alert-toast {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  box-shadow: var(--brutal-shadow);
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+}
+
+/* ---------- Dark-neobrutalist-only fixes ---------- */
+
+[data-theme="brutal"][data-brutal-tone="dark"] .media-pick-round { border-color: var(--brutal-ink); }
+
+[data-theme="brutal"][data-brutal-tone="dark"] .button-danger:hover,
+[data-theme="brutal"][data-brutal-tone="dark"] .button-danger:focus-visible {
+  background: #C7342A;
+  color: #FFFCF2;
+}
+
+[data-theme="brutal"][data-brutal-tone="dark"] .notification-item.unread { background: #2A2F1C; }
+
+[data-theme="brutal"][data-brutal-tone="dark"] .post-content code { background: rgba(255, 255, 255, 0.12); }
+
+[data-theme="brutal"][data-brutal-tone="dark"] .message-status[data-state="online"] { color: #7BE3AE; }
+[data-theme="brutal"][data-brutal-tone="dark"] .message-status[data-state="error"] { color: #FF9C90; }
+
+/* ---------- Narrow screens: same 2px borders, shorter hard shadows ---------- */
+
+@media (max-width: 600px) {
+  [data-theme="brutal"] {
+    --brutal-shadow: 2px 2px 0 var(--brutal-ink);
+    --brutal-shadow-sm: 2px 2px 0 var(--brutal-ink);
+    --brutal-shadow-xs: 1px 1px 0 var(--brutal-ink);
+    --brutal-shadow-mini: 1px 1px 0 var(--brutal-ink);
+    --shadow: 2px 2px 0 var(--brutal-ink);
+  }
+
+  [data-theme="brutal"] .topbar { box-shadow: 0 2px 0 var(--brutal-ink); }
+
+  [data-theme="brutal"] .button:hover,
+  [data-theme="brutal"] .button:focus-visible,
+  [data-theme="brutal"] .card-menu-trigger:hover,
+  [data-theme="brutal"] .copy-btn:hover {
+    transform: none;
+  }
+}

@@ -1,0 +1,48 @@
+# Koodbook — Apache hardening.
+# Tests, includes and migrations are only ever included by PHP or run from the
+# CLI; no request may fetch them.
+
+    Options -Indexes -Includes -ExecCGI
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    # Strict CSP. Every script is a file under assets/ (inline scripts were
+    # moved out), so script-src has no inline exception. Inline style
+    # attributes stay allowed because components set them. connect-src allows
+    # the chat socket on ws:// or wss://. No framing, no plugins, no base tag
+    # hijack, forms only post back here.
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'"
+    Header always set Cross-Origin-Resource-Policy "same-origin"
+    # Chat needs the microphone for voice notes and the camera/microphone for
+    # video calls. They stay limited to this origin ("self") instead of being
+    # disabled outright, which made getUserMedia fail with a permissions-policy
+    # violation before the browser could even prompt.
+    Header always set Permissions-Policy "camera=(self), microphone=(self), geolocation=()"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set X-Permitted-Cross-Domain-Policies "none"
+    # HSTS is only meaningful over HTTPS, so local http:// development is untouched.
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Certificate validation still needs its well-known folder.
+    RewriteRule ^\.well-known(?:/|$) - [L]
+    # Dot files and dot folders: .env, .git/, .cloud-attachments/, editor swaps.
+    RewriteRule (^|/)\. - [F,L]
+    # 403 for the folders that must never be served directly.
+    RewriteRule ^(?:tests|includes|migrations)(?:/|$) - [F,L,NC]
+</IfModule>
+
+# Never serve source files, data dumps, notes or dotfiles.
+<FilesMatch "(^\.|\.(?:sql|md|log|ini|sh|bat|bak|dist|example)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

@@ -1,0 +1,18 @@
+# Koodbook robots policy.
+# These paths assume Koodbook is served from the domain root. Crawlers only
+# read /robots.txt, so move or copy this file there on a subfolder install.
+User-agent: *
+Allow: /
+
+# Operational folders (also blocked by .htaccess).
+Disallow: /admin/
+Disallow: /includes/
+Disallow: /migrations/
+Disallow: /tests/
+
+# Signed-in-only pages.
+Disallow: /bookmarks.php
+Disallow: /messages.php
+Disallow: /notifications.php
+Disallow: /onboarding.php
+Disallow: /settings.php

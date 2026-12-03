@@ -1,0 +1,13 @@
+# The admin panel pages are PHP and already gated by require_admin().
+# Nothing else in this folder may be listed or fetched directly.
+Options -Indexes
+
+<FilesMatch "(^\.|\.(?:sql|md|log|ini|sh|bat|bak|json|txt|csv|dist|example)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

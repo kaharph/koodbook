@@ -1,0 +1,536 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Koodbook WebSocket server for 1:1 direct messages.
+ *
+ *   php ws-server.php
+ *   (or double-click ws-start.bat in this folder)
+ *
+ * Browsers authenticate with a short-lived token from the ws_tokens table, so
+ * this process never needs the PHP session cookie. Every message is written to
+ * MySQL first; the socket only delivers it live. If this server is stopped,
+ * messaging.php still works through normal form posts and polling.
+ */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/includes/functions.php';
+
+// WebRTC offers/answers are larger than chat text, so allow room for an SDP.
+const WS_MAX_MESSAGE_BYTES = 65536;
+
+$host = getenv('WS_HOST') ?: '127.0.0.1';
+$port = (int)(getenv('WS_PORT') ?: WS_PORT);
+
+function ws_log(string $message): void {
+    echo '[' . date('H:i:s') . '] ' . $message . PHP_EOL;
+}
+
+/* ---------- WebSocket framing ---------- */
+
+function ws_frame(string $payload, int $opcode = 0x1): string {
+    $length = strlen($payload);
+    $head = chr(0x80 | $opcode);
+    if ($length < 126) {
+        $head .= chr($length);
+    } elseif ($length < 65536) {
+        $head .= chr(126) . pack('n', $length);
+    } else {
+        $head .= chr(127) . pack('J', $length);
+    }
+    return $head . $payload;
+}
+
+/** Read one frame from the start of $buffer; null until it is complete. */
+function ws_read_frame(string $buffer, int &$consumed): ?array {
+    $total = strlen($buffer);
+    if ($total < 2) return null;
+    $first = ord($buffer[0]);
+    $second = ord($buffer[1]);
+    $opcode = $first & 0x0F;
+    $masked = ($second & 0x80) !== 0;
+    $payloadLength = $second & 0x7F;
+    $offset = 2;
+    if ($payloadLength === 126) {
+        if ($total < 4) return null;
+        $payloadLength = unpack('n', substr($buffer, 2, 2))[1];
+        $offset = 4;
+    } elseif ($payloadLength === 127) {
+        if ($total < 10) return null;
+        $payloadLength = unpack('J', substr($buffer, 2, 8))[1];
+        $offset = 10;
+    }
+    if ($payloadLength > 1048576) return ['opcode' => 0x8, 'payload' => ''];
+    $mask = '';
+    if ($masked) {
+        if ($total < $offset + 4) return null;
+        $mask = substr($buffer, $offset, 4);
+        $offset += 4;
+    }
+    if ($total < $offset + $payloadLength) return null;
+    $payload = substr($buffer, $offset, $payloadLength);
+    if ($masked && $mask !== '') {
+        for ($i = 0; $i < $payloadLength; $i++) {
+            $payload[$i] = $payload[$i] ^ $mask[$i % 4];
+        }
+    }
+    $consumed = $offset + $payloadLength;
+    return ['opcode' => $opcode, 'payload' => $payload];
+}
+
+function ws_handshake(string $request): ?string {
+    if (!preg_match('#^GET\s+\S+\s+HTTP/1\.1#i', $request)) return null;
+    if (!preg_match('/Sec-WebSocket-Key:\s*(\S+)/i', $request, $match)) return null;
+    // Only pages served from this app may open a socket. The allowed hosts come
+    // from the configured public origin (APP_URL / KOODBOOK_APP_URL) plus any
+    // extra hosts in KOODBOOK_WS_ALLOWED_ORIGINS, with localhost always allowed
+    // for local development.
+    if (preg_match('/Origin:\s*https?:\/\/([^\s\/]+)/i', $request, $origin)) {
+        $originHost = strtolower(preg_replace('/:\d+$/', '', $origin[1]));
+        $allowed = ['localhost', '127.0.0.1', '::1', '[::1]'];
+        foreach ([getenv('KOODBOOK_APP_URL') ?: '', defined('APP_URL') ? APP_URL : ''] as $candidate) {
+            $candidate = trim((string)$candidate);
+            if ($candidate === '') continue;
+            $parsed = parse_url($candidate);
+            if (!empty($parsed['host'])) $allowed[] = strtolower((string)$parsed['host']);
+        }
+        $extra = (string)(getenv('KOODBOOK_WS_ALLOWED_ORIGINS') ?: getenv('WS_ALLOWED_ORIGINS') ?: '');
+        foreach (explode(',', $extra) as $host) {
+            $host = trim($host);
+            if ($host !== '') $allowed[] = strtolower($host);
+        }
+        $allowed = array_values(array_unique($allowed));
+        if (!in_array($originHost, $allowed, true)) return null;
+    }
+    $accept = base64_encode(sha1(trim($match[1]) . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
+    return "HTTP/1.1 101 Switching Protocols\r\n"
+        . "Upgrade: websocket\r\n"
+        . "Connection: Upgrade\r\n"
+        . "Sec-WebSocket-Accept: {$accept}\r\n\r\n";
+}
+
+/* ---------- database ---------- */
+
+function ws_db(callable $work): mixed {
+    global $pdo;
+    try {
+        return $work($pdo);
+    } catch (PDOException $e) {
+        // MySQL can drop an idle connection; reconnect once.
+        $pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', DB_USER, DB_PASS, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+        return $work($pdo);
+    }
+}
+
+/* ---------- client helpers ---------- */
+
+function ws_send(array &$clients, int $clientId, array $payload): void {
+    if (!isset($clients[$clientId])) return;
+    $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if (@fwrite($clients[$clientId]['socket'], ws_frame($json)) === false) {
+        ws_close($clients, $clientId);
+    }
+}
+
+function ws_room_member_ids(int $conversationId): array {
+    return ws_db(function (PDO $pdo) use ($conversationId) {
+        $stmt = $pdo->prepare('SELECT user_id FROM conversation_participants WHERE conversation_id = ?');
+        $stmt->execute([$conversationId]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    });
+}
+
+function ws_online_ids(array $clients): array {
+    $ids = [];
+    foreach ($clients as $client) {
+        if (!empty($client['user_id'])) $ids[(int)$client['user_id']] = true;
+    }
+    return array_keys($ids);
+}
+
+function ws_close(array &$clients, int $clientId): void {
+    if (!isset($clients[$clientId])) return;
+    $userId = (int)($clients[$clientId]['user_id'] ?? 0);
+    @fclose($clients[$clientId]['socket']);
+    unset($clients[$clientId]);
+    if ($userId > 0 && !in_array($userId, ws_online_ids($clients), true)) {
+        foreach ($clients as $otherId => $other) {
+            if (!empty($other['user_id'])) {
+                ws_send($clients, $otherId, ['type' => 'presence', 'user_id' => $userId, 'online' => false]);
+            }
+        }
+    }
+}
+
+/* ---------- protocol ---------- */
+
+function ws_handle(array &$clients, int $clientId, string $payload): void {
+    $data = json_decode($payload, true);
+    if (!is_array($data)) return;
+    $type = (string)($data['type'] ?? '');
+
+    if ($type === 'auth') {
+        $token = (string)($data['token'] ?? '');
+        $user = $token === '' ? null : ws_db(function (PDO $pdo) use ($token) {
+            $stmt = $pdo->prepare("SELECT u.id, u.name, u.role FROM ws_tokens t JOIN users u ON u.id = t.user_id
+                WHERE t.token = ? AND t.expires_at > NOW() AND u.status = 'active' LIMIT 1");
+            $stmt->execute([$token]);
+            return $stmt->fetch() ?: null;
+        });
+        if (!$user) {
+            ws_send($clients, $clientId, ['type' => 'error', 'message' => 'Authentication failed. Reload the page.']);
+            ws_close($clients, $clientId);
+            return;
+        }
+        $userId = (int)$user['id'];
+        $clients[$clientId]['user_id'] = $userId;
+        $clients[$clientId]['name'] = (string)$user['name'];
+        $clients[$clientId]['role'] = (string)($user['role'] ?? '');
+        $clients[$clientId]['post_id'] = 0;
+        ws_send($clients, $clientId, [
+            'type' => 'auth',
+            'user_id' => $userId,
+            'online' => ws_online_ids($clients),
+        ]);
+        foreach ($clients as $otherId => $other) {
+            if ($otherId !== $clientId && !empty($other['user_id'])) {
+                ws_send($clients, $otherId, ['type' => 'presence', 'user_id' => $userId, 'online' => true]);
+            }
+        }
+        ws_log("user {$userId} authenticated");
+        return;
+    }
+
+    // App-level heartbeat: a browser cannot see protocol pings, so the page
+    // asks for a pong and closes the socket itself when answers stop.
+    if ($type === 'ping') {
+        $clients[$clientId]['last_seen'] = time();
+        ws_send($clients, $clientId, ['type' => 'pong', 'at' => date('c')]);
+        return;
+    }
+
+    $userId = (int)($clients[$clientId]['user_id'] ?? 0);
+    if ($userId === 0) return; // authenticate first
+
+    // A comment box asks to watch one post. Visibility is checked here, so a
+    // viewer who cannot see the post never receives typing events for it.
+    if ($type === 'watch') {
+        $postId = (int)($data['post_id'] ?? 0);
+        $clients[$clientId]['post_id'] = 0;
+        $allowed = $postId > 0 && ws_db(function (PDO $pdo) use ($postId, $userId): bool {
+            $stmt = $pdo->prepare('SELECT id, user_id, visibility FROM posts WHERE id = ?');
+            $stmt->execute([$postId]);
+            $post = $stmt->fetch();
+            return $post ? can_view_post($pdo, $post, ['id' => $userId]) : false;
+        });
+        if ($allowed) $clients[$clientId]['post_id'] = $postId;
+        ws_send($clients, $clientId, ['type' => 'watching', 'post_id' => $allowed ? $postId : 0]);
+        return;
+    }
+
+    // "Someone is typing" for the post this connection is watching. Only the
+    // other viewers of that same post hear about it, at most once a second.
+    // Chat typing carries no post_id, so it must fall through to the direct and
+    // room handlers further down instead of being dropped here.
+    if ($type === 'typing' && (int)($data['post_id'] ?? 0) > 0) {
+        $postId = (int)($clients[$clientId]['post_id'] ?? 0);
+        if ($postId <= 0 || $postId !== (int)($data['post_id'] ?? 0)) return;
+        $now = time();
+        if ($now - (int)($clients[$clientId]['last_typing'] ?? 0) < 1) return;
+        $clients[$clientId]['last_typing'] = $now;
+        $typing = [
+            'type' => 'comment_typing',
+            'post_id' => $postId,
+            'user_id' => $userId,
+            // Plain text: the page prints this without parsing markup.
+            'name' => (($clients[$clientId]['role'] ?? '') === 'admin' ? 'Admin ' : '')
+                . (string)($clients[$clientId]['name'] ?? 'Someone'),
+        ];
+        foreach ($clients as $otherId => $other) {
+            if ($otherId !== $clientId
+                && (int)($other['post_id'] ?? 0) === $postId
+                && (int)($other['user_id'] ?? 0) !== $userId) {
+                ws_send($clients, $otherId, $typing);
+            }
+        }
+        return;
+    }
+
+    if ($type === 'send') {
+        $to = (int)($data['to'] ?? 0);
+        $body = (string)($data['body'] ?? '');
+        $clientMessageId = (string)($data['client_id'] ?? '');
+        $replyTo = (int)($data['reply_to'] ?? 0);
+
+        // Same per-user flood budget as the HTTP send path.
+        if (!ws_db(fn(PDO $pdo) => rate_limit_attempt($pdo, 'chat_send', 120, 60, 'user:' . $userId))) {
+            ws_send($clients, $clientId, ['type' => 'error', 'message' => 'You are sending messages too quickly. Please slow down.', 'client_id' => $clientMessageId]);
+            return;
+        }
+
+        // Group chat or project room: broadcast to every member who is online.
+        $conversationId = (int)($data['conversation_id'] ?? 0);
+        if ($conversationId > 0) {
+            $room = ws_db(function (PDO $pdo) use ($conversationId) {
+                $stmt = $pdo->prepare('SELECT id, project_id, title FROM conversations WHERE id = ?');
+                $stmt->execute([$conversationId]);
+                return $stmt->fetch() ?: null;
+            });
+            if (!$room || ($room['project_id'] === null && $room['title'] === null)
+                || !ws_db(fn(PDO $pdo) => is_project_room_member($pdo, $conversationId, $userId))) {
+                ws_send($clients, $clientId, ['type' => 'error', 'message' => 'You are not a member of this conversation.', 'client_id' => $clientMessageId]);
+                return;
+            }
+            try {
+                $message = ws_db(fn(PDO $pdo) => send_room_message($pdo, $conversationId, $userId, $body, null, $replyTo, $clientMessageId));
+            } catch (Throwable $e) {
+                ws_send($clients, $clientId, ['type' => 'error', 'message' => $e->getMessage(), 'client_id' => $clientMessageId]);
+                return;
+            }
+            $memberIds = ws_room_member_ids($conversationId);
+            $outgoing = ['type' => 'message', 'message' => $message, 'client_id' => $clientMessageId];
+            foreach ($clients as $otherId => $other) {
+                if (in_array((int)($other['user_id'] ?? 0), $memberIds, true)) {
+                    ws_send($clients, $otherId, $outgoing);
+                }
+            }
+            if ($replyTo > 0 && empty($message['reply'])) {
+                // The quoted message was deleted before this reply arrived.
+                ws_send($clients, $clientId, ['type' => 'reply_dropped', 'message_id' => $replyTo]);
+            }
+            ws_log("chat message {$message['id']} in conversation {$conversationId} from {$userId}");
+            return;
+        }
+
+        try {
+            $message = ws_db(fn(PDO $pdo) => send_direct_message($pdo, $userId, $to, $body, null, $replyTo, $clientMessageId));
+        } catch (Throwable $e) {
+            ws_send($clients, $clientId, ['type' => 'error', 'message' => $e->getMessage(), 'client_id' => $clientMessageId]);
+            return;
+        }
+        $outgoing = ['type' => 'message', 'message' => $message, 'client_id' => $clientMessageId];
+        foreach ($clients as $otherId => $other) {
+            if (in_array((int)($other['user_id'] ?? 0), [$to, $userId], true)) {
+                ws_send($clients, $otherId, $outgoing);
+            }
+        }
+        if ($replyTo > 0 && empty($message['reply'])) {
+            // The quoted message was deleted before this reply arrived.
+            ws_send($clients, $clientId, ['type' => 'reply_dropped', 'message_id' => $replyTo]);
+        }
+        ws_log("message {$message['id']} delivered from {$userId} to {$to}");
+        return;
+    }
+
+    if ($type === 'read') {
+        $conversationId = (int)($data['conversation_id'] ?? 0);
+        if ($conversationId > 0) {
+            if (ws_db(fn(PDO $pdo) => is_project_room_member($pdo, $conversationId, $userId))) {
+                ws_db(fn(PDO $pdo) => mark_conversation_read($pdo, $conversationId, $userId));
+            }
+            return;
+        }
+        $peerId = (int)($data['peer_id'] ?? 0);
+        $conversationId = ws_db(fn(PDO $pdo) => find_direct_conversation($pdo, $userId, $peerId));
+        if ($conversationId === null) return;
+        ws_db(fn(PDO $pdo) => mark_conversation_read($pdo, $conversationId, $userId));
+        foreach ($clients as $otherId => $other) {
+            if ((int)($other['user_id'] ?? 0) === $peerId) {
+                ws_send($clients, $otherId, [
+                    'type' => 'read',
+                    'conversation_id' => $conversationId,
+                    'by' => $userId,
+                    'at' => date('c'),
+                ]);
+            }
+        }
+        return;
+    }
+
+    // 1:1 call signaling. The socket only relays; audio/video flows
+    // peer-to-peer. Both sides must belong to the same direct conversation,
+    // so a call cannot be pushed to an arbitrary account.
+    if ($type === 'call') {
+        $to = (int)($data['to'] ?? 0);
+        $action = (string)($data['action'] ?? '');
+        $callId = substr(trim((string)($data['call_id'] ?? '')), 0, 64);
+        if ($to <= 0 || $to === $userId || $callId === ''
+            || !in_array($action, ['invite', 'accept', 'decline', 'end', 'signal'], true)) {
+            return;
+        }
+        if (ws_db(fn(PDO $pdo) => find_direct_conversation($pdo, $userId, $to)) === null) {
+            ws_send($clients, $clientId, ['type' => 'error', 'message' => 'Calls are only available inside a direct conversation.']);
+            return;
+        }
+        $outgoing = [
+            'type' => 'call',
+            'action' => $action,
+            'from' => $userId,
+            'from_name' => (string)($clients[$clientId]['name'] ?? 'Someone'),
+            'call_id' => $callId,
+        ];
+        if ($action === 'invite' || $action === 'accept') {
+            $outgoing['media'] = ($data['media'] ?? '') === 'audio' ? 'audio' : 'video';
+            $outgoing['sdp'] = is_string($data['sdp'] ?? null) ? substr($data['sdp'], 0, 40000) : '';
+        }
+        if ($action === 'signal') {
+            $candidate = is_array($data['payload'] ?? null) ? $data['payload'] : [];
+            $outgoing['payload'] = [
+                'candidate' => is_string($candidate['candidate'] ?? null) ? substr($candidate['candidate'], 0, 2000) : '',
+                'sdpMid' => is_string($candidate['sdpMid'] ?? null) ? substr($candidate['sdpMid'], 0, 64) : null,
+                'sdpMLineIndex' => isset($candidate['sdpMLineIndex']) ? (int)$candidate['sdpMLineIndex'] : null,
+            ];
+            if ($outgoing['payload']['candidate'] === '') return;
+        }
+        foreach ($clients as $otherId => $other) {
+            if ((int)($other['user_id'] ?? 0) === $to) {
+                ws_send($clients, $otherId, $outgoing);
+            }
+        }
+        ws_log("call {$action} {$callId} from {$userId} to {$to}");
+        return;
+    }
+
+    if ($type === 'typing') {
+        $conversationId = (int)($data['conversation_id'] ?? 0);
+        if ($conversationId > 0) {
+            if (!ws_db(fn(PDO $pdo) => is_project_room_member($pdo, $conversationId, $userId))) return;
+            $memberIds = ws_room_member_ids($conversationId);
+            foreach ($clients as $otherId => $other) {
+                $otherUserId = (int)($other['user_id'] ?? 0);
+                if ($otherUserId !== $userId && in_array($otherUserId, $memberIds, true)) {
+                    ws_send($clients, $otherId, [
+                        'type' => 'typing',
+                        'conversation_id' => $conversationId,
+                        'from' => $userId,
+                        'name' => $clients[$clientId]['name'] ?? 'Someone',
+                    ]);
+                }
+            }
+            return;
+        }
+        $peerId = (int)($data['peer_id'] ?? 0);
+        foreach ($clients as $otherId => $other) {
+            if ((int)($other['user_id'] ?? 0) === $peerId) {
+                ws_send($clients, $otherId, ['type' => 'typing', 'from' => $userId]);
+            }
+        }
+    }
+}
+
+/* ---------- main loop ---------- */
+
+$server = @stream_socket_server("tcp://{$host}:{$port}", $errno, $errstr);
+if (!$server) {
+    fwrite(STDERR, "Could not start the WebSocket server on {$host}:{$port} — {$errstr} ({$errno}).\n");
+    exit(1);
+}
+stream_set_blocking($server, false);
+ws_log("Koodbook WebSocket server listening on ws://{$host}:{$port}");
+
+$clients = [];
+$lastSweep = time();
+
+while (true) {
+    $read = [$server];
+    foreach ($clients as $client) {
+        $read[] = $client['socket'];
+    }
+    $write = null;
+    $except = null;
+    if (@stream_select($read, $write, $except, 1) === false) {
+        continue;
+    }
+
+    foreach ($read as $socket) {
+        if ($socket === $server) {
+            while (($newSocket = @stream_socket_accept($server, 0)) !== false) {
+                stream_set_blocking($newSocket, false);
+                $clients[(int)$newSocket] = [
+                    'socket' => $newSocket,
+                    'buffer' => '',
+                    'handshaked' => false,
+                    'user_id' => 0,
+                    'post_id' => 0,
+                    'last_typing' => 0,
+                    'last_seen' => time(),
+                ];
+            }
+            continue;
+        }
+
+        $clientId = (int)$socket;
+        if (!isset($clients[$clientId])) continue;
+
+        $chunk = @fread($socket, 8192);
+        if ($chunk === '' || $chunk === false) {
+            if (feof($socket)) ws_close($clients, $clientId);
+            continue;
+        }
+        $clients[$clientId]['buffer'] .= $chunk;
+        $clients[$clientId]['last_seen'] = time();
+
+        if (!$clients[$clientId]['handshaked']) {
+            if (strlen($clients[$clientId]['buffer']) > 16384) {
+                ws_close($clients, $clientId);
+                continue;
+            }
+            $headerEnd = strpos($clients[$clientId]['buffer'], "\r\n\r\n");
+            if ($headerEnd === false) continue;
+            $request = substr($clients[$clientId]['buffer'], 0, $headerEnd + 4);
+            $clients[$clientId]['buffer'] = substr($clients[$clientId]['buffer'], $headerEnd + 4);
+            $response = ws_handshake($request);
+            if ($response === null) {
+                @fwrite($socket, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+                ws_close($clients, $clientId);
+                continue;
+            }
+            @fwrite($socket, $response);
+            $clients[$clientId]['handshaked'] = true;
+        }
+
+        $consumed = 0;
+        while (isset($clients[$clientId]) && ($frame = ws_read_frame($clients[$clientId]['buffer'], $consumed)) !== null) {
+            $clients[$clientId]['buffer'] = substr($clients[$clientId]['buffer'], $consumed);
+            $opcode = $frame['opcode'];
+            if ($opcode === 0x8) {
+                ws_close($clients, $clientId);
+                break;
+            }
+            if ($opcode === 0x9) {
+                @fwrite($clients[$clientId]['socket'], ws_frame($frame['payload'], 0xA));
+                continue;
+            }
+            if ($opcode !== 0x1) continue;
+            if (strlen($frame['payload']) > WS_MAX_MESSAGE_BYTES) {
+                ws_close($clients, $clientId);
+                break;
+            }
+            try {
+                ws_handle($clients, $clientId, $frame['payload']);
+            } catch (Throwable $e) {
+                ws_log('handler error: ' . $e->getMessage());
+            }
+        }
+    }
+
+    if (time() - $lastSweep >= 30) {
+        foreach ($clients as $clientId => $client) {
+            if (time() - $client['last_seen'] > 120) {
+                ws_close($clients, $clientId);
+            } elseif ($client['handshaked']) {
+                @fwrite($client['socket'], ws_frame('', 0x9));
+            }
+        }
+        $lastSweep = time();
+    }
+}

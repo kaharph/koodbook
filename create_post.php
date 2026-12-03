@@ -1,0 +1,95 @@
+<?php
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/includes/functions.php';
+
+$user = require_login();
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect('index.php');
+verify_csrf();
+if (!rate_limit_attempt($pdo, 'post', 12, 3600, 'user:' . $user['id'])) {
+    flash(rate_limit_message('posting'), 'error');
+    redirect('index.php');
+}
+
+$content = trim((string)($_POST['content'] ?? ''));
+$title = trim((string)($_POST['title'] ?? ''));
+$postType = trim((string)($_POST['post_type'] ?? 'discussion'));
+$categoryId = ($_POST['category_id'] ?? '') !== '' ? (int)$_POST['category_id'] : null;
+$programmingLanguage = trim((string)($_POST['programming_language'] ?? ''));
+$codeContent = trim((string)($_POST['code_content'] ?? ''));
+$repositoryUrl = validate_url($_POST['repository_url'] ?? '');
+$demoUrl = validate_url($_POST['demo_url'] ?? '');
+$tags = trim((string)($_POST['tags'] ?? ''));
+$visibility = normalise_visibility($_POST['visibility'] ?? 'public');
+
+$allowedTypes = ['discussion', 'question', 'snippet', 'project'];
+if (!in_array($postType, $allowedTypes, true)) $postType = 'discussion';
+
+// Limits shared by every type (snippet descriptions are optional but capped too).
+if (mb_strlen($content) > 10000) { flash('Post content too long (max 10,000 chars).', 'error'); redirect('index.php'); }
+if (mb_strlen($tags) > 500) { flash('Topics are too long (max 500 chars).', 'error'); redirect('index.php'); }
+
+// Validate based on type
+switch ($postType) {
+    case 'question':
+        if ($title === '' || mb_strlen($title) > 160) { flash('Question title is required (max 160 chars).', 'error'); redirect('index.php'); }
+        if ($content === '' || mb_strlen($content) > 10000) { flash('Question details required (max 10,000 chars).', 'error'); redirect('index.php'); }
+        break;
+    case 'snippet':
+        if ($title === '' || mb_strlen($title) > 160) { flash('Snippet title is required (max 160 chars).', 'error'); redirect('index.php'); }
+        if ($codeContent === '' || mb_strlen($codeContent) > 20000) { flash('Code content is required (max 20,000 chars).', 'error'); redirect('index.php'); }
+        if ($programmingLanguage === '' || mb_strlen($programmingLanguage) > 50) { flash('Programming language required.', 'error'); redirect('index.php'); }
+        break;
+    case 'project':
+        if ($title === '' || mb_strlen($title) > 160) { flash('Project title is required (max 160 chars).', 'error'); redirect('index.php'); }
+        if ($content === '' || mb_strlen($content) > 10000) { flash('Project description required (max 10,000 chars).', 'error'); redirect('index.php'); }
+        break;
+    default: // discussion
+        if ($content === '' || mb_strlen($content) > 10000) { flash('Post content required (max 10,000 chars).', 'error'); redirect('index.php'); }
+        if (mb_strlen($title) > 160) { flash('Title too long (max 160 chars).', 'error'); redirect('index.php'); }
+}
+
+try {
+    // The first image is the cover (posts.image); save_post_images stores the rest.
+    $imagePaths = upload_images('images');
+    $image = $imagePaths[0] ?? null;
+    if ($categoryId !== null) {
+        $check = $pdo->prepare('SELECT id FROM categories WHERE id=?');
+        $check->execute([$categoryId]);
+        if (!$check->fetch()) $categoryId = null;
+    }
+
+    // Build INSERT with type-specific fields
+    $fields = ['user_id', 'category_id', 'post_type', 'title', 'content', 'image', 'visibility'];
+    $vals = [$user['id'], $categoryId, $postType, $title !== '' ? $title : null, $content, $image, $visibility];
+
+    if ($postType === 'snippet') {
+        $fields[] = 'programming_language';
+        $fields[] = 'code_content';
+        $vals[] = $programmingLanguage;
+        $vals[] = $codeContent;
+    }
+    if ($postType === 'project') {
+        $fields[] = 'repository_url';
+        $fields[] = 'demo_url';
+        $vals[] = $repositoryUrl;
+        $vals[] = $demoUrl;
+    }
+
+    $placeholders = implode(',', array_fill(0, count($fields), '?'));
+    $stmt = $pdo->prepare('INSERT INTO posts (' . implode(',', $fields) . ') VALUES (' . $placeholders . ')');
+    $stmt->execute($vals);
+    $postId = (int)$pdo->lastInsertId();
+    save_post_images($pdo, $postId, $imagePaths);
+
+    // Tags
+    if ($tags !== '') sync_post_tags($pdo, $postId, $tags);
+
+    // People named with @ in the post are notified about it.
+    notify_mentions($pdo, $content, (int)$user['id'], $postId);
+
+    flash('Your ' . $postType . ' has been published.');
+} catch (Throwable $e) {
+    flash($e instanceof RuntimeException ? $e->getMessage() : 'Could not publish your post.', 'error');
+}
+redirect('index.php');

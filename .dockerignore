@@ -1,0 +1,21 @@
+# Render injects the KOODBOOK_* settings as service environment variables, so
+# the local .env (real DB password, SMTP key) must never enter the image.
+.env
+.env.*
+!.env.example
+
+# Version control, editor and agent state.
+.git/
+.gitignore
+.freebuff/
+.cloud-attachments/
+
+# Local development data: user photos, chat attachments, logs and screenshots.
+uploads/
+*.log
+brutal-*.png
+
+# Runtime and OS noise.
+.DS_Store
+Thumbs.db
+node_modules/
