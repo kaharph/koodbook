@@ -428,6 +428,13 @@ If you also host the app on Railway (instead of Render):
   Proxy or egress cost needed.
 - Railway injects `PORT` automatically; the Dockerfile's `start.sh` already
   reads it.
+- **Attach a volume** mounted at `/var/www/html/uploads` (service → **+ Volume**,
+  mount path `/var/www/html/uploads`). Container disk is thrown away on every
+  deploy, so without the volume each release deletes every avatar, post image
+  and chat attachment. `start.sh` re-applies `www-data` ownership at boot because
+  a fresh volume is mounted root-owned and PHP could not write to it otherwise.
+  The boot log line `koodbook: uploads on <device>, <n> files` shows whether the
+  volume is mounted (`overlay` means it is not).
 
 #### 8.2.3 Using Aiven free MySQL (alternative)
 
