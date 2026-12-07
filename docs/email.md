@@ -7,7 +7,8 @@ Koodbook sends account verification and password-reset messages through
 | `KOODBOOK_MAIL` | What happens |
 |-----------------|--------------|
 | `log` (default) | Messages are appended to `sys_get_temp_dir()/koodbook-mail.log`. Nothing leaves the machine. |
-| `smtp` | Messages are delivered through the SMTP relay configured below. Use this outside local development. |
+| `brevo` | Messages are POSTed to Brevo's HTTPS API on port 443. Use this where outbound SMTP is blocked (Railway Free/Trial/Hobby). |
+| `smtp` | Messages are delivered through the SMTP relay configured below. Requires outbound 587/465. |
 | `mail` | Messages are handed to PHP's `mail()`, which relies on the server's sendmail binary. |
 
 ## Environment variables
@@ -30,6 +31,7 @@ in the blanks; changes take effect on the next request.
 | `KOODBOOK_SMTP_SECURE` | no | `tls` | `tls` = STARTTLS on the plain port, `ssl` = implicit TLS, `none` = plain text (local Mailpit/MailHog only). |
 | `KOODBOOK_MAIL_FROM` | yes, in production | `no-reply@localhost` | Envelope/header sender. Must be an address the provider has verified, and normally on a domain with SPF and DKIM records. |
 | `KOODBOOK_MAIL_FROM_NAME` | no | `Koodbook` | Display name used in the `From:` header. |
+| `KOODBOOK_BREVO_API_KEY` | for `brevo` | — | Brevo **API key** (not the SMTP key), sent as the `api-key` header to `api.brevo.com/v3/smtp/email`. Without it no message is sent and the failure is logged. |
 | `KOODBOOK_APP_URL` | for cron | — | Public origin, e.g. `https://koodbook.example.com`. Unsubscribe and notification links are absolute; a scheduled job has no request host, so set this wherever digests or retries run. |
 
 ## Enabling SMTP
@@ -110,6 +112,33 @@ KOODBOOK_MAIL_FROM=no-reply@your-verified-domain.example
 Common failures: `535` means a wrong SMTP key or username, `553` means the From
 address is not verified, and a connect timeout means port 587 is blocked by a
 local firewall. The transport logs the failing SMTP stage to the PHP error log.
+
+### Brevo over HTTPS (`KOODBOOK_MAIL=brevo`)
+
+Railway (and some other hosts) block outbound TCP on 25/465/587 unless the
+workspace is on a plan that allows SMTP. The `brevo` transport avoids the
+problem entirely: it calls `https://api.brevo.com/v3/smtp/email` over 443.
+
+```ini
+KOODBOOK_MAIL=brevo
+KOODBOOK_BREVO_API_KEY=xkeysib-…
+KOODBOOK_MAIL_FROM=no-reply@your-verified-domain.example
+KOODBOOK_MAIL_FROM_NAME=Koodbook
+```
+
+1. In Brevo open **SMTP & API → API Keys → Create a new API key**. This is a
+different value from the SMTP key; the SMTP host/port/user/pass variables are
+unused by this transport and can stay empty.
+2. The key goes in the `api-key` header, never in the page: set it as an
+environment variable (Railway → Variables, or `.env` locally).
+3. `KOODBOOK_MAIL_FROM` must still be a verified sender, or Brevo answers
+`400` with `sender not valid`.
+
+The response code decides the outcome: `2xx` is a delivery hand-off, `401`/`403`
+means a rejected key, and `400` usually names an invalid sender or recipient.
+API failures are always treated as transient, so the message is queued in
+`email_outbox` instead of the address being suppressed. The Docker image runs
+`retry_email_queue.php` every five minutes, which drains that queue.
 
 ## Local development
 

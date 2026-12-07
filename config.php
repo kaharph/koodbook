@@ -5,6 +5,7 @@ declare(strict_types=1);
 // regression suite can be pointed at a scratch database instead of the
 // development one.
 define('DB_HOST', getenv('KOODBOOK_DB_HOST') ?: 'localhost');
+define('DB_PORT', (int)(getenv('KOODBOOK_DB_PORT') ?: 3306));
 define('DB_NAME', getenv('KOODBOOK_DB_NAME') ?: 'socialhub');
 define('DB_USER', getenv('KOODBOOK_DB_USER') ?: 'root');
 define('DB_PASS', getenv('KOODBOOK_DB_PASS') === false ? '' : (string)getenv('KOODBOOK_DB_PASS'));
@@ -77,7 +78,8 @@ if (is_readable($envFile)) {
 }
 
 // Outgoing email. Set KOODBOOK_MAIL to "smtp" outside local development and
-// fill in the relay below; "log" (the default) writes messages to a temp file
+// fill in the relay below, or to "brevo" to use Brevo's HTTPS API where
+// outbound SMTP is blocked; "log" (the default) writes messages to a temp file
 // and "mail" hands them to PHP mail(). See docs/email.md for every variable.
 $env = static fn(string $key, string $default = ''): string => (string)(getenv($key) ?: ($_SERVER[$key] ?? $default));
 define('MAIL_TRANSPORT', strtolower($env('KOODBOOK_MAIL', 'log')));
@@ -90,6 +92,9 @@ define('MAIL_PASS', $env('KOODBOOK_SMTP_PASS'));
 define('MAIL_SECURE', strtolower($env('KOODBOOK_SMTP_SECURE', 'tls')));
 define('MAIL_FROM', trim($env('KOODBOOK_MAIL_FROM', 'no-reply@localhost')));
 define('MAIL_FROM_NAME', $env('KOODBOOK_MAIL_FROM_NAME', APP_NAME));
+// Brevo's transactional HTTP API, used when KOODBOOK_MAIL=brevo. Hosts that
+// block outbound SMTP ports (Railway Free/Trial/Hobby) can still reach 443.
+define('MAIL_API_KEY', trim($env('KOODBOOK_BREVO_API_KEY')));
 // Canonical public origin, e.g. https://koodbook.example.com (set it wherever
 // mail is sent from a cron job, where the request host is unavailable).
 // absolute_url() prefers it over the current request.
@@ -97,7 +102,7 @@ define('APP_URL', rtrim(trim($env('KOODBOOK_APP_URL')), '/'));
 
 try {
     $pdo = new PDO(
-        'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4',
+        'mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';dbname=' . DB_NAME . ';charset=utf8mb4',
         DB_USER,
         DB_PASS,
         [

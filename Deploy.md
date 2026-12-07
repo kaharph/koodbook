@@ -369,6 +369,116 @@ created by an older version of this project.
 Check that these tables exist before moving on: `users`, `posts`, `conversations`,
 `messages`, `ws_tokens`, `tag_follows`, `email_outbox`, `email_suppressions`.
 
+#### 8.2.2 Using Railway (managed MySQL, recommended over freesqldatabase.com)
+
+Railway.com provides a managed MySQL 8 database with a built-in data viewer, which
+avoids the phpMyAdmin login problems and the MySQL 5.5 version caveat of
+freesqldatabase.com. It also offers a free tier ($1/month credit, no credit card).
+
+Advantages over freesqldatabase.com:
+- **MySQL 8** — meets Koodbook's 5.7+ requirement; no FULLTEXT workarounds needed.
+- **Built-in data viewer** — browse tables and run queries from the Railway dashboard;
+  no separate phpMyAdmin login.
+- **Persistent storage** — data survives restarts (backed by a Railway volume).
+- **Can host the app too** — Railway can run the Docker container, so app + DB
+  live on one platform with private networking (no egress cost).
+
+Caveats:
+- **Free tier is small**: $1/month credit covers roughly 100 MB RAM around the
+  clock. A sleeping database wakes on the next connection (5–10 min inactivity).
+- **Egress costs** when Render connects to Railway's TCP Proxy. If you host the
+  app on Railway too, use private networking (no egress).
+- **One project, up to 3 services** on the free plan.
+
+Steps:
+
+1. Sign up at `https://railway.com/` (GitHub login works; no credit card needed
+   for the free tier).
+2. Create a new project → **+ New** → **Database** → **MySQL**. Railway deploys a
+   MySQL 8 instance from the official image.
+3. Wait for the service to show **Active**. Railway creates these variables
+   automatically: `MYSQLHOST`, `MYSQLPORT`, `MYSQLUSER`, `MYSQLPASSWORD`,
+   `MYSQLDATABASE`, `MYSQL_URL`.
+4. To connect from Render (external), you need a public TCP Proxy:
+   - Open the MySQL service → **Settings** → **Networking** → **Public Networking** →
+     **Generate Domain** (or "Add Public Access").
+   - Railway creates a TCP Proxy and populates `MYSQL_PUBLIC_URL`.
+   - Note the public host and port (e.g. `containers-us-west-xxx.railway.app:6543`).
+5. Import the schema. Use the public connection details:
+   ```bash
+   grep -vE '^(CREATE DATABASE|USE )' database.sql \
+     | mysql -h PUBLIC_HOST -P PUBLIC_PORT -u MYSQLUSER -p MYSQLDATABASE
+   ```
+   Or use Railway's built-in data viewer: open the MySQL service → **Data** tab →
+   run the contents of `database.sql` (minus the CREATE DATABASE/USE lines).
+6. Paste the same five values into Render's env vars (8.4):
+   - `KOODBOOK_DB_HOST` = public host (e.g. `containers-us-west-xxx.railway.app`)
+   - `KOODBOOK_DB_PORT` = public port (e.g. `6543`)
+   - `KOODBOOK_DB_NAME` = `MYSQLDATABASE` value (usually `railway`)
+   - `KOODBOOK_DB_USER` = `MYSQLUSER` value (usually `root`)
+   - `KOODBOOK_DB_PASS` = `MYSQLPASSWORD` value
+7. Verify the eight tables exist (use the Data tab or the mysql CLI).
+
+If you also host the app on Railway (instead of Render):
+- Add a new service → **Docker Image** → point at your GitHub repo (or use the
+  Dockerfile). Railway auto-detects it.
+- Use **private networking** to connect app → DB: set `KOODBOOK_DB_HOST` to the
+  MySQL service's internal hostname (shown in the MySQL service's Variables tab as
+  `MYSQLHOST`), and `KOODBOOK_DB_PORT` to `MYSQLPORT` (usually `3306`). No TCP
+  Proxy or egress cost needed.
+- Railway injects `PORT` automatically; the Dockerfile's `start.sh` already
+  reads it.
+
+#### 8.2.3 Using Aiven free MySQL (alternative)
+
+Aiven offers a free MySQL tier (1 GB storage, 1 vCPU, 1 GB RAM) with a 30-day
+trial that can be extended. It provides a managed MySQL with TLS support.
+Setup is similar to Railway: create a service, note the connection details,
+enable public access, import the schema, and set the env vars.
+
+---
+
+freesqldatabase.com gives a free MySQL database with remote access, which is enough for
+testing Koodbook on Render. Expect the following before you start:
+
+- **Tiny storage**: the free tier is ~5 MB. The schema itself is small (under 1 MB), but
+  a busy site will fill it quickly. The paid tier ($21/year) raises it to 100 MB.
+- **Weekly renewal**: a free database is kept alive only if you log in to the control
+  panel at least once a week. Miss a week and the database (and its data) is dropped.
+  Do not put anything you cannot lose here.
+- **Version caveat**: the free servers have historically shipped MySQL 5.5. Koodbook's
+  schema needs InnoDB `FULLTEXT` indexes, which require **MySQL 5.6+** (and the docs
+  require 5.7+). Before importing, open phpMyAdmin on the freesqldatabase control
+  panel and check **Server version** (it is shown on the phpMyAdmin home page).
+  - If it is 5.6 or newer: import `database.sql` as shown above and you are done.
+  - If it is 5.5: the import stops on the first `FULLTEXT KEY` line. Strip those two
+    lines first, then import:
+    ```bash
+    grep -vE '^(CREATE DATABASE|USE )' database.sql \
+      | sed '/FULLTEXT KEY/d' \
+      | mysql -h DB_HOST -P DB_PORT -u DB_USER -p DB_NAME
+    ```
+    Search then degrades to `LIKE` scans (slower, but functional); everything else
+    works. If search matters for your test, use a newer provider (db4free.net is
+    usually MySQL 8) instead.
+- **Non-default port**: freesqldatabase hands out a port number together with the host
+  (e.g. `sql3.freesqldatabase.com` + `3306` or a custom port). Set `KOODBOOK_DB_PORT`
+  to that number; leaving it unset defaults to 3306 and the connection will time out.
+- **No TLS**: the free connection is plain TCP. Koodbook's PDO DSN has no TLS
+  parameters, which matches.
+
+Steps:
+
+1. Register at `https://www.freesqldatabase.com/register/` with a real email address.
+   The password is emailed to you; log in with it.
+2. In the control panel, create a database. Note the host, port, database name,
+   username and password shown (the database name is often your account/username).
+3. Open phpMyAdmin from the control panel and check the server version (see above).
+4. Import the schema from your own machine with the command above, substituting the
+   real host/port/user/database. Do **not** run `migrate.php` afterwards.
+5. Verify the eight tables listed above exist.
+6. Paste the same five values into Render's environment variables (8.4).
+
 ### 8.3 Create the Render web service
 
 1. Push this repository to GitHub. If the folder has no `.git` yet, create the repository
@@ -399,8 +509,9 @@ baked into the image):
 
 | Variable | Example | Notes |
 |---|---|---|
-| `KOODBOOK_DB_HOST` | `mysql-xxxx.aivencloud.com` | From 8.2 |
-| `KOODBOOK_DB_NAME` | `koodbook` | The database you imported into |
+| `KOODBOOK_DB_HOST` | `sql3.freesqldatabase.com` | From 8.2 (host only, no `https://`) |
+| `KOODBOOK_DB_PORT` | `3306` | Only if the provider uses a non-default port (freesqldatabase.com gives a port number). Defaults to 3306 |
+| `KOODBOOK_DB_NAME` | `koodbook` | The database you imported into (often the username on freesqldatabase.com) |
 | `KOODBOOK_DB_USER` | `avnadmin` | |
 | `KOODBOOK_DB_PASS` | *(secret)* | |
 | `KOODBOOK_APP_URL` | `https://koodbook.onrender.com` | **Required.** Absolute links, cookie `Secure` flag, and the socket's allowed origin |
@@ -411,6 +522,7 @@ baked into the image):
 | `KOODBOOK_SMTP_PORT` | `587` | |
 | `KOODBOOK_SMTP_SECURE` | `tls` | |
 | `KOODBOOK_SMTP_USER` / `KOODBOOK_SMTP_PASS` | | SMTP login / key |
+| `KOODBOOK_BREVO_API_KEY` | | Brevo API key for `KOODBOOK_MAIL=brevo`; needed on hosts that block outbound SMTP (Railway Free/Trial/Hobby) |
 | `KOODBOOK_MAIL_FROM` | `no-reply@koodbook.example` | Must be a verified sender |
 | `KOODBOOK_MAIL_FROM_NAME` | `Koodbook` | |
 | `KOODBOOK_TURN_URL` / `_USERNAME` / `_CREDENTIAL` | | Optional TURN relay for calls (7.4) |

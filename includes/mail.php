@@ -5,9 +5,10 @@ declare(strict_types=1);
  * Outgoing email for Koodbook.
  *
  * The transport is chosen by KOODBOOK_MAIL (see config.php and docs/email.md):
- *   smtp - send through an SMTP relay (use this outside local development)
- *   mail - hand the message to PHP's mail()
- *   log  - append to a temp file (local development, the default)
+ *   brevo - POST to Brevo's HTTPS API (works where outbound SMTP is blocked)
+ *   smtp  - send through an SMTP relay (needs port 587/465 egress)
+ *   mail  - hand the message to PHP's mail()
+ *   log   - append to a temp file (local development, the default)
  */
 
 /** Where development email is written. Never placed inside the web root. */
@@ -63,6 +64,7 @@ function send_app_mail(string $to, string $subject, string $body, array $headers
 
     $headers = mail_clean_headers($headers);
     $sent = match (MAIL_TRANSPORT) {
+        'brevo' => brevo_send_mail($to, $subject, $body, $headers),
         'smtp' => smtp_send_mail($to, $subject, $body, $headers),
         'mail' => php_mail_send($to, $subject, $body, $headers),
         default => mail_write_log($to, $subject, $body),
@@ -113,6 +115,12 @@ function mail_from_address(): string
     $value = trim(MAIL_FROM);
     if (preg_match('/<([^<>\s]+)>/', $value, $match)) $value = trim($match[1]);
     return filter_var($value, FILTER_VALIDATE_EMAIL) ? $value : 'no-reply@localhost';
+}
+
+/** Header/text value with line breaks collapsed, for a JSON field. */
+function mail_one_line(string $value): string
+{
+    return trim((string)preg_replace('/[\r\n]+/', ' ', $value));
 }
 
 /** Single-line header value, MIME-encoded when it contains non-ASCII text. */
@@ -203,6 +211,118 @@ function smtp_send_mail(string $to, string $subject, string $body, array $header
     } finally {
         @fclose($socket);
     }
+}
+
+/**
+ * Brevo's transactional endpoint. HTTPS, so it keeps working on hosts that
+ * drop outbound SMTP (25/465/587) on their cheapest plans.
+ */
+function brevo_api_endpoint(): string
+{
+    return 'https://api.brevo.com/v3/smtp/email';
+}
+
+/** JSON body for one message. Subjects stay UTF-8; only SMTP needs RFC 2047. */
+function brevo_build_payload(string $to, string $subject, string $body, array $headers = []): array
+{
+    $payload = [
+        'sender' => [
+            'email' => mail_from_address(),
+            'name' => mail_one_line(MAIL_FROM_NAME),
+        ],
+        'to' => [['email' => trim($to)]],
+        'subject' => mail_one_line($subject),
+        'textContent' => $body,
+    ];
+    $extra = [];
+    foreach ($headers as $header) {
+        if (!str_contains($header, ':')) continue;
+        [$name, $value] = array_map('trim', explode(':', $header, 2));
+        if ($name !== '') $extra[$name] = $value;
+    }
+    // List-Unsubscribe and friends travel as ordinary message headers.
+    if ($extra) $payload['headers'] = $extra;
+    return $payload;
+}
+
+/**
+ * POST JSON to Brevo and return [status, replyBody, transportError]. A status
+ * of 0 means the request never completed (no credentials or DNS/TLS problem).
+ */
+function brevo_post_json(string $url, string $json): array
+{
+    $headers = [
+        'api-key: ' . MAIL_API_KEY,
+        'Content-Type: application/json',
+        'Accept: application/json',
+    ];
+
+    if (function_exists('curl_init')) {
+        $curl = curl_init($url);
+        curl_setopt_array($curl, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $json,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 15,
+            CURLOPT_TIMEOUT => 20,
+        ]);
+        $reply = curl_exec($curl);
+        $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        $error = $reply === false ? (string)curl_error($curl) : '';
+        curl_close($curl);
+        return [$status, (string)$reply, $error];
+    }
+
+    $context = stream_context_create(['http' => [
+        'method' => 'POST',
+        'header' => implode("\r\n", $headers),
+        'content' => $json,
+        'timeout' => 20,
+        'ignore_errors' => true,
+    ]]);
+    $reply = @file_get_contents($url, false, $context);
+    $status = 0;
+    foreach ($http_response_header ?? [] as $line) {
+        if (preg_match('#^HTTP/\S+\s+(\d{3})#', (string)$line, $match)) $status = (int)$match[1];
+    }
+    return [$status, (string)$reply, $reply === false ? 'request failed' : ''];
+}
+
+/** Deliver one message through Brevo's HTTPS API. */
+function brevo_send_mail(string $to, string $subject, string $body, array $headers = []): bool
+{
+    $to = trim($to);
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        mail_note_failure('refusing to send to an invalid address', true);
+        return false;
+    }
+    if (MAIL_API_KEY === '') {
+        mail_note_failure('KOODBOOK_BREVO_API_KEY is not set, so no message was sent');
+        return false;
+    }
+
+    $json = json_encode(
+        brevo_build_payload($to, $subject, $body, $headers),
+        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+    );
+    if ($json === false) {
+        mail_note_failure('could not encode the Brevo request as JSON');
+        return false;
+    }
+
+    [$status, $reply, $error] = brevo_post_json(brevo_api_endpoint(), $json);
+    if ($status === 0) {
+        mail_note_failure('could not reach ' . brevo_api_endpoint() . ' (' . $error . ')');
+        return false;
+    }
+    if ($status >= 200 && $status < 300) return true;
+
+    // A rejected key or unverified sender is a configuration problem, not a
+    // reason to suppress the recipient, so every API error stays retryable.
+    $detail = mb_substr(trim((string)preg_replace('/\s+/', ' ', $reply)), 0, 180);
+    mail_note_failure('Brevo API failed: HTTP ' . $status . ($detail !== '' ? ' ' . $detail : ''));
+    return false;
 }
 
 /** Name announced in EHLO/HELO. */
