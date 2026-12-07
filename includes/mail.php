@@ -248,45 +248,32 @@ function brevo_build_payload(string $to, string $subject, string $body, array $h
 /**
  * POST JSON to Brevo and return [status, replyBody, transportError]. A status
  * of 0 means the request never completed (no credentials or DNS/TLS problem).
+ * curl is compiled into the php:8.2-fpm base image, so there is one path.
  */
 function brevo_post_json(string $url, string $json): array
 {
-    $headers = [
-        'api-key: ' . MAIL_API_KEY,
-        'Content-Type: application/json',
-        'Accept: application/json',
-    ];
-
-    if (function_exists('curl_init')) {
-        $curl = curl_init($url);
-        curl_setopt_array($curl, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $json,
-            CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 15,
-            CURLOPT_TIMEOUT => 20,
-        ]);
-        $reply = curl_exec($curl);
-        $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        $error = $reply === false ? (string)curl_error($curl) : '';
-        curl_close($curl);
-        return [$status, (string)$reply, $error];
+    $curl = curl_init($url);
+    if ($curl === false) {
+        return [0, '', 'could not initialise curl'];
     }
+    curl_setopt_array($curl, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $json,
+        CURLOPT_HTTPHEADER => [
+            'api-key: ' . MAIL_API_KEY,
+            'Content-Type: application/json',
+            'Accept: application/json',
+        ],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 15,
+        CURLOPT_TIMEOUT => 20,
+    ]);
+    $reply = curl_exec($curl);
+    $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    $error = $reply === false ? (string)curl_error($curl) : '';
+    curl_close($curl);
 
-    $context = stream_context_create(['http' => [
-        'method' => 'POST',
-        'header' => implode("\r\n", $headers),
-        'content' => $json,
-        'timeout' => 20,
-        'ignore_errors' => true,
-    ]]);
-    $reply = @file_get_contents($url, false, $context);
-    $status = 0;
-    foreach ($http_response_header ?? [] as $line) {
-        if (preg_match('#^HTTP/\S+\s+(\d{3})#', (string)$line, $match)) $status = (int)$match[1];
-    }
-    return [$status, (string)$reply, $reply === false ? 'request failed' : ''];
+    return [$status, (string)$reply, $error];
 }
 
 /** Deliver one message through Brevo's HTTPS API. */
