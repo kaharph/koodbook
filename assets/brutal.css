@@ -369,6 +369,7 @@
 /* ---------- Menus ---------- */
 
 [data-theme="brutal"] .card-menu-panel,
+[data-theme="brutal"] .composer-menu-panel,
 [data-theme="brutal"] .emoji-picker,
 [data-theme="brutal"] .gif-picker,
 [data-theme="brutal"] .message-actions-menu,
@@ -381,6 +382,7 @@
 }
 
 [data-theme="brutal"] .card-menu-item,
+[data-theme="brutal"] .composer-menu-item,
 [data-theme="brutal"] .message-menu-item,
 [data-theme="brutal"] .emoji-item,
 [data-theme="brutal"] .comment-react-palette button,
@@ -410,6 +412,8 @@
 
 [data-theme="brutal"] .card-menu-item:hover,
 [data-theme="brutal"] .card-menu-item:focus-visible,
+[data-theme="brutal"] .composer-menu-item:hover,
+[data-theme="brutal"] .composer-menu-item:focus-visible,
 [data-theme="brutal"] .message-menu-item:hover,
 [data-theme="brutal"] .message-menu-item:focus-visible,
 [data-theme="brutal"] .conversation-menu-item:hover,
