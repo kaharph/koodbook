@@ -726,17 +726,17 @@ a:focus-visible { outline: 2px solid var(--green-forest); outline-offset: 2px; b
   flex: 1;
   min-height: 56px;
   resize: vertical;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--border);
+  background: var(--ivory);
   border-radius: var(--radius-sm);
-  padding: 8px 0;
+  padding: 12px;
   font: inherit;
   font-size: 15px;
   line-height: 1.5;
   color: var(--charcoal);
 }
 .composer-head textarea::placeholder { color: var(--muted); }
-.composer-head textarea:focus { outline: none; background: transparent; }
+.composer-head textarea:focus { outline: none; border-color: var(--green-forest); background: var(--white); }
 .composer-bottom {
   display: flex;
   gap: 10px;
