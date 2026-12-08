@@ -448,10 +448,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       });
       if (titleField) {
-        // The title is only meaningful for question/snippet/project posts;
-        // hide it for discussion and poll to keep the composer minimal.
-        const needsTitle = type !== 'discussion' && type !== 'poll';
-        titleField.required = needsTitle;
+        // Discussion posts don't use a title; poll posts do (the question).
+        const needsTitle = type !== 'discussion';
+        titleField.required = type === 'question' || type === 'snippet' || type === 'project' || type === 'poll';
         titleField.placeholder = needsTitle ? 'Post title' : 'Post title (optional)';
         if (titleFieldWrap) titleFieldWrap.hidden = !needsTitle;
       }
