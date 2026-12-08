@@ -304,13 +304,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const gap = 8;
         const margin = 8;
         const anchor = toggle.getBoundingClientRect();
+        const header = document.querySelector('.topbar, header, .site-header');
+        const headerBottom = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+        const minTop = Math.max(margin, headerBottom + gap);
         panel.classList.add('is-floating');
         panel.style.left = 'auto';
         panel.style.right = 'auto';
         panel.style.top = 'auto';
         panel.style.bottom = 'auto';
         panel.style.maxHeight = 'none';
-        const spaceAbove = Math.max(0, anchor.top - gap - margin);
+        const spaceAbove = Math.max(0, anchor.top - gap - minTop);
         const spaceBelow = Math.max(0, window.innerHeight - anchor.bottom - gap - margin);
         const openAbove = spaceAbove >= 160 || spaceAbove >= spaceBelow;
         const room = Math.max(140, Math.min(280, openAbove ? spaceAbove : spaceBelow));
@@ -321,7 +324,7 @@ document.addEventListener('DOMContentLoaded', () => {
         left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - width - margin));
         const top = openAbove ? anchor.top - gap - height : anchor.bottom + gap;
         panel.style.left = Math.round(left) + 'px';
-        panel.style.top = Math.round(Math.max(margin, top)) + 'px';
+        panel.style.top = Math.round(Math.max(minTop, top)) + 'px';
       };
 
       toggle.addEventListener('click', () => {

@@ -88,11 +88,16 @@
         const gap = 8;
         const margin = 8;
         const rect = wrap.getBoundingClientRect();
+        // Keep the floating panel below any sticky/fixed header (e.g. the
+        // topbar) so its top is never trimmed behind it.
+        const header = document.querySelector('.topbar, header, .site-header');
+        const headerBottom = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+        const minTop = Math.max(margin, headerBottom + gap);
         panel.classList.add('is-floating');
         const width = Math.min(panel.offsetWidth || 320, window.innerWidth - margin * 2);
         panel.style.width = Math.round(width) + 'px';
         panel.style.maxHeight = 'none';
-        const spaceAbove = Math.max(0, rect.top - gap - margin);
+        const spaceAbove = Math.max(0, rect.top - gap - minTop);
         const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - gap - margin);
         // Above the field is the usual spot; go below it when there is more room.
         const openAbove = spaceAbove >= 200 || spaceAbove >= spaceBelow;
@@ -106,7 +111,7 @@
         const top = openAbove ? rect.top - gap - height : rect.bottom + gap;
         panel.style.left = Math.round(left) + 'px';
         panel.style.right = 'auto';
-        panel.style.top = Math.round(Math.max(margin, top)) + 'px';
+        panel.style.top = Math.round(Math.max(minTop, top)) + 'px';
         panel.style.bottom = 'auto';
       }
 
