@@ -355,9 +355,42 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       panel.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        closeMenus();
-        toggle.focus();
+        const items = Array.from(panel.querySelectorAll('[data-menu-value]'));
+        const current = items.indexOf(document.activeElement);
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeMenus();
+          toggle.focus();
+          return;
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          const next = current < 0 ? 0 : (current + 1) % items.length;
+          if (items[next]) items[next].focus();
+          return;
+        }
+        if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+          event.preventDefault();
+          const prev = current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
+          if (items[prev]) items[prev].focus();
+          return;
+        }
+        if (event.key === 'Home') {
+          event.preventDefault();
+          if (items[0]) items[0].focus();
+          return;
+        }
+        if (event.key === 'End') {
+          event.preventDefault();
+          if (items[items.length - 1]) items[items.length - 1].focus();
+          return;
+        }
+        if (event.key === 'Enter' || event.key === ' ') {
+          // Let the click handler run; prevent double submission.
+          event.preventDefault();
+          if (current >= 0 && items[current]) items[current].click();
+          return;
+        }
       });
     });
 
