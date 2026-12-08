@@ -225,6 +225,15 @@ try {
     $missing = t_request($baseUrl . '/comments_load.php?post_id=' . $postId . '&comment_id=999999999&context=post');
     t_assert($missing['status'] === 404, 'locate endpoint returns 404 for an unknown comment');
 
+    $longCommentText = str_repeat('A long comment sentence. ', 30);
+    $shortCommentHtml = comment_body_html('A short comment stays whole.');
+    $longCommentHtml = comment_body_html($longCommentText);
+    t_assert(!str_contains($shortCommentHtml, 'data-comment-long') && !str_contains($shortCommentHtml, 'data-comment-more'),
+        'a short comment renders without a Show more control');
+    t_assert(str_contains($longCommentHtml, 'data-comment-long="1"') && str_contains($longCommentHtml, 'data-comment-more')
+        && str_contains($longCommentHtml, $longCommentText),
+        'a long comment keeps its full text and gains a Show more control');
+
     // ----- Public pages and login/comment flow ---------------------------
     foreach (['index.php', 'questions.php', 'snippets.php', 'projects.php', 'developers.php'] as $publicPage) {
         $response = t_request($baseUrl . '/' . $publicPage);

@@ -1443,6 +1443,12 @@ body.no-scroll { overflow: hidden; }
 .comment-author-name { color: inherit; text-decoration: none; }
 .comment-author-name:hover { text-decoration: underline; }
 .comment-bubble p { margin: 4px 0; overflow-wrap: anywhere; line-height: 1.45; }
+/* A long comment is trimmed until Show more expands it (assets/app.js adds the
+   class, so without JavaScript the whole comment is still readable). */
+.comment-text.is-trimmed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.comment-more { display: inline-block; margin: 0 0 2px; padding: 0; border: 0; background: none; color: var(--green-forest); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.comment-more:hover, .comment-more:focus-visible { text-decoration: underline; }
+.comment-more[hidden] { display: none; }
 .comment-bubble small { font-size: 11px; color: var(--muted); }
 /* One footer row for the timestamp, Reply, Like and reactions. It can use the
    full bubble width, so the controls no longer stack below one another. */

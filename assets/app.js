@@ -1079,6 +1079,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Comment options menus and emoji pickers in the new rows need the same wiring.
       if (window.KoodbookCardMenus) window.KoodbookCardMenus.init(items);
       if (window.KoodbookCommentReplies) window.KoodbookCommentReplies.init(items);
+      if (window.KoodbookCommentTrim) window.KoodbookCommentTrim.init(items);
       if (window.KoodbookEmoji) window.KoodbookEmoji.enhance(items);
       var firstNewComment = previousLast ? previousLast.nextElementSibling : items.firstElementChild;
       loading = false;
@@ -1098,6 +1099,35 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   observer.observe(sentinel);
+})();
+
+/* Comments: a long comment shows six lines and a Show more button. The clamp is
+   applied here, not in the stylesheet, so a no-JS visit reads the whole comment. */
+(function () {
+  var selector = '[data-comment-long]';
+
+  function init(root) {
+    (root || document).querySelectorAll(selector).forEach(function (text) {
+      if (text.dataset.trimReady === '1') return;
+      text.dataset.trimReady = '1';
+      var button = text.parentElement ? text.parentElement.querySelector('[data-comment-more]') : null;
+      text.classList.add('is-trimmed');
+      // A comment that fits in six lines has nothing to reveal, so leave it be.
+      if (!button || text.scrollHeight <= text.clientHeight + 2) {
+        text.classList.remove('is-trimmed');
+        return;
+      }
+      button.hidden = false;
+      button.addEventListener('click', function () {
+        var expanded = text.classList.toggle('is-trimmed') === false;
+        button.textContent = expanded ? 'Show less' : 'Show more';
+        button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      });
+    });
+  }
+
+  init(document);
+  window.KoodbookCommentTrim = { init: init };
 })();
 
 /* Comments: each reply form stays hidden until its Reply button is used. The
@@ -1210,6 +1240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!node) return;
     if (window.KoodbookCardMenus) window.KoodbookCardMenus.init(node);
     if (window.KoodbookCommentReplies) window.KoodbookCommentReplies.init(node);
+    if (window.KoodbookCommentTrim) window.KoodbookCommentTrim.init(node);
     if (window.KoodbookEmoji) window.KoodbookEmoji.enhance(node);
   }
 

@@ -2342,6 +2342,22 @@ function comment_locate(PDO $pdo, int $postId, int $commentId, int $limit = 30, 
     ];
 }
 
+/** Comments longer than this are trimmed to six lines behind a Show more button. */
+const COMMENT_TRIM_LENGTH = 480;
+
+/**
+ * Body of one comment or reply. Long text carries a marker and a button;
+ * assets/app.js applies the six-line clamp, so a visit without JavaScript still
+ * reads the whole comment instead of a cut-off one.
+ */
+function comment_body_html(string $text): string
+{
+    $long = mb_strlen(trim($text)) > COMMENT_TRIM_LENGTH;
+    return '<p class="comment-text"' . ($long ? ' data-comment-long="1"' : '') . '>'
+        . nl2br(mention_links($text)) . '</p>'
+        . ($long ? '<button class="comment-more" type="button" data-comment-more aria-expanded="false" hidden>Show more</button>' : '');
+}
+
 /**
  * One reply inside a thread. Shared by the thread renderer and the instant
  * reply endpoint, so a posted reply looks exactly like a rendered page.
@@ -2355,7 +2371,7 @@ function render_comment_reply_row(array $reply, array $post, ?array $viewer, str
     ?>
             <div class="comment-row reply-row" id="comment-<?= (int)$reply['id'] ?>">
                 <a class="comment-author" href="<?= e(url('profile.php?id=' . (int)$reply['user_id'])) ?>"><?= avatar_html($reply['commenter_picture'], $reply['commenter_name'], 'avatar avatar-small') ?></a>
-                <div class="comment-bubble"><?php if (!empty($reply['is_pinned'])) pinned_badge('pin-badge-comment'); ?><strong><a class="comment-author-name" href="<?= e(url('profile.php?id=' . (int)$reply['user_id'])) ?>"><?= user_name($reply['commenter_name'], $reply['commenter_role'] ?? null) ?></a></strong><?php author_badge((int)$reply['user_id'], (int)($post['user_id'] ?? 0)); ?><p><?= nl2br(mention_links($reply['comment'])) ?></p><div class="comment-footer"><small><?= e(time_ago($reply['created_at'])) ?></small><?= comment_like_html($reply, $state, $viewer) ?><?= comment_chips_html($state) ?><?php if ($viewer): ?><button class="comment-reply-toggle" type="button" data-reply-target="reply-form-<?= $rootId ?>" data-reply-name="<?= e($reply['commenter_name']) ?>" data-reply-to="<?= (int)$reply['id'] ?>" aria-controls="reply-form-<?= $rootId ?>" hidden>Reply</button><?php endif; ?></div><?php comment_actions_menu($reply, $post, $viewer, $page, $base, $showReports, $sort); ?></div>
+                <div class="comment-bubble"><?php if (!empty($reply['is_pinned'])) pinned_badge('pin-badge-comment'); ?><strong><a class="comment-author-name" href="<?= e(url('profile.php?id=' . (int)$reply['user_id'])) ?>"><?= user_name($reply['commenter_name'], $reply['commenter_role'] ?? null) ?></a></strong><?php author_badge((int)$reply['user_id'], (int)($post['user_id'] ?? 0)); ?><?= comment_body_html((string)$reply['comment']) ?><div class="comment-footer"><small><?= e(time_ago($reply['created_at'])) ?></small><?= comment_like_html($reply, $state, $viewer) ?><?= comment_chips_html($state) ?><?php if ($viewer): ?><button class="comment-reply-toggle" type="button" data-reply-target="reply-form-<?= $rootId ?>" data-reply-name="<?= e($reply['commenter_name']) ?>" data-reply-to="<?= (int)$reply['id'] ?>" aria-controls="reply-form-<?= $rootId ?>" hidden>Reply</button><?php endif; ?></div><?php comment_actions_menu($reply, $post, $viewer, $page, $base, $showReports, $sort); ?></div>
             </div>
     <?php
 }
@@ -2380,7 +2396,7 @@ function render_comment_threads(array $thread, array $post, ?array $viewer, stri
         <div class="thread-root" id="comment-<?= (int)$comment['id'] ?>">
             <div class="comment-row">
                 <a class="comment-author" href="<?= e(url('profile.php?id=' . (int)$comment['user_id'])) ?>"><?= avatar_html($comment['commenter_picture'], $comment['commenter_name'], 'avatar avatar-small') ?></a>
-                <div class="comment-bubble"><?php if (!empty($comment['is_pinned'])) pinned_badge('pin-badge-comment'); ?><strong><a class="comment-author-name" href="<?= e(url('profile.php?id=' . (int)$comment['user_id'])) ?>"><?= user_name($comment['commenter_name'], $comment['commenter_role'] ?? null) ?></a></strong><?php author_badge((int)$comment['user_id'], (int)($post['user_id'] ?? 0)); ?><p><?= nl2br(mention_links($comment['comment'])) ?></p><div class="comment-footer"><small><?= e(time_ago($comment['created_at'])) ?></small><?= comment_like_html($comment, $commentState, $viewer) ?><?= comment_chips_html($commentState) ?><?php if ($viewer): ?><button class="comment-reply-toggle" type="button" data-reply-toggle="reply-form-<?= (int)$comment['id'] ?>" aria-expanded="false" aria-controls="reply-form-<?= (int)$comment['id'] ?>" hidden>Reply</button><?php endif; ?></div><?php comment_actions_menu($comment, $post, $viewer, $page, $base, $showReports, $sort); ?></div>
+                <div class="comment-bubble"><?php if (!empty($comment['is_pinned'])) pinned_badge('pin-badge-comment'); ?><strong><a class="comment-author-name" href="<?= e(url('profile.php?id=' . (int)$comment['user_id'])) ?>"><?= user_name($comment['commenter_name'], $comment['commenter_role'] ?? null) ?></a></strong><?php author_badge((int)$comment['user_id'], (int)($post['user_id'] ?? 0)); ?><?= comment_body_html((string)$comment['comment']) ?><div class="comment-footer"><small><?= e(time_ago($comment['created_at'])) ?></small><?= comment_like_html($comment, $commentState, $viewer) ?><?= comment_chips_html($commentState) ?><?php if ($viewer): ?><button class="comment-reply-toggle" type="button" data-reply-toggle="reply-form-<?= (int)$comment['id'] ?>" aria-expanded="false" aria-controls="reply-form-<?= (int)$comment['id'] ?>" hidden>Reply</button><?php endif; ?></div><?php comment_actions_menu($comment, $post, $viewer, $page, $base, $showReports, $sort); ?></div>
             </div>
             <?php foreach (($repliesByParent[$comment['id']] ?? []) as $reply): ?>
             <?php render_comment_reply_row($reply, $post, $viewer, $context, (int)$comment['id'], $page, $sort, $reactions[(int)$reply['id']] ?? []); ?>
