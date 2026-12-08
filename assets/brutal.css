@@ -1259,6 +1259,75 @@
 [data-theme="brutal"][data-brutal-tone="dark"] .message-status[data-state="online"] { color: #7BE3AE; }
 [data-theme="brutal"][data-brutal-tone="dark"] .message-status[data-state="error"] { color: #FF9C90; }
 
+/* ---------- Notifications, settings, admin, image editor ---------- */
+
+[data-theme="brutal"] .notification-item {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .prefs-group {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .admin-nav {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .admin-thread {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .image-editor-dialog {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow);
+}
+
+[data-theme="brutal"] .image-editor-backdrop {
+  background: rgba(17, 17, 17, 0.58);
+}
+
+[data-theme="brutal"] .media-panel {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .room-panel {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .profile-editor-card {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .lightbox {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow);
+}
+
 /* ---------- Narrow screens: same 2px borders, shorter hard shadows ---------- */
 
 @media (max-width: 600px) {
