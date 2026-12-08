@@ -733,12 +733,42 @@ document.addEventListener('DOMContentLoaded', () => {
           });
         });
 
+        const moveUp = document.createElement('button');
+        moveUp.type = 'button';
+        moveUp.className = 'upload-move';
+        moveUp.textContent = '↑';
+        moveUp.setAttribute('aria-label', 'Move ' + file.name + ' earlier');
+        moveUp.disabled = index === 0;
+        moveUp.addEventListener('click', () => {
+          if (index <= 0) return;
+          const tmp = files[index - 1];
+          files[index - 1] = files[index];
+          files[index] = tmp;
+          syncInput();
+          render();
+        });
+
+        const moveDown = document.createElement('button');
+        moveDown.type = 'button';
+        moveDown.className = 'upload-move';
+        moveDown.textContent = '↓';
+        moveDown.setAttribute('aria-label', 'Move ' + file.name + ' later');
+        moveDown.disabled = index === files.length - 1;
+        moveDown.addEventListener('click', () => {
+          if (index >= files.length - 1) return;
+          const tmp = files[index + 1];
+          files[index + 1] = files[index];
+          files[index] = tmp;
+          syncInput();
+          render();
+        });
+
         const name = document.createElement('figcaption');
         name.textContent = file.name;
 
         const holder = document.createElement('div');
         holder.className = 'upload-item';
-        holder.append(thumb, remove, edit, name);
+        holder.append(thumb, remove, edit, moveUp, moveDown, name);
         item.append(holder);
         previews.append(item);
       });

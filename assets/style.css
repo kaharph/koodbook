@@ -2624,6 +2624,25 @@ input[type="file"]:not(.upload-input)::-webkit-file-upload-button {
 }
 .upload-edit:hover { background: #000; }
 
+.upload-move {
+  position: absolute;
+  bottom: 4px;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 7px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1;
+}
+.upload-move:first-of-type { left: 4px; }
+.upload-move:last-of-type { left: 30px; }
+.upload-move:hover { background: #000; }
+.upload-move:disabled { opacity: 0.35; cursor: default; }
+
 .single-upload {
   display: flex;
   align-items: center;
