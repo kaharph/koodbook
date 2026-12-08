@@ -70,6 +70,7 @@ $composerVisibilities = [
                     </div>
                 </div>
                 <?= emoji_picker() ?>
+                <?= gif_picker() ?>
                 <div class="composer-visibility" data-composer-visibility data-active="public">
                     <input type="hidden" name="visibility" value="public">
                     <button class="composer-icon" type="button" data-visibility-toggle aria-label="Who can see this: Public" title="Who can see this: Public">

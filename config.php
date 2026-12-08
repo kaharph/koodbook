@@ -95,6 +95,10 @@ define('MAIL_FROM_NAME', $env('KOODBOOK_MAIL_FROM_NAME', APP_NAME));
 // Brevo's transactional HTTP API, used when KOODBOOK_MAIL=brevo. Hosts that
 // block outbound SMTP ports (Railway Free/Trial/Hobby) can still reach 443.
 define('MAIL_API_KEY', trim($env('KOODBOOK_BREVO_API_KEY')));
+// GIPHY API key for the GIF picker. The key stays on the server: the browser
+// only ever talks to gif_search.php. Create one at
+// https://developers.giphy.com/dashboard/ and set KOODBOOK_GIPHY_KEY.
+define('GIPHY_API_KEY', trim($env('KOODBOOK_GIPHY_KEY')));
 // Canonical public origin, e.g. https://koodbook.example.com (set it wherever
 // mail is sent from a cron job, where the request host is unavailable).
 // absolute_url() prefers it over the current request.

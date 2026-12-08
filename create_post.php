@@ -21,6 +21,12 @@ $repositoryUrl = validate_url($_POST['repository_url'] ?? '');
 $demoUrl = validate_url($_POST['demo_url'] ?? '');
 $tags = trim((string)($_POST['tags'] ?? ''));
 $visibility = normalise_visibility($_POST['visibility'] ?? 'public');
+// A GIF chosen from the GIPHY picker; only giphy.com media is accepted.
+$gifUrl = giphy_url((string)($_POST['gif_url'] ?? ''));
+if (trim((string)($_POST['gif_url'] ?? '')) !== '' && $gifUrl === null) {
+    flash('That GIF could not be attached. Pick one from the GIF picker.', 'error');
+    redirect('index.php');
+}
 
 // Poll answers arrive as poll_option[]; blank slots are ignored so the two
 // default rows can stay untouched when a shorter poll is posted.
@@ -109,6 +115,15 @@ try {
     $stmt->execute($vals);
     $postId = (int)$pdo->lastInsertId();
     save_post_images($pdo, $postId, $imagePaths);
+
+    // The GIF rides in the gallery after the uploaded photos, so it needs no
+    // cover slot and cannot become the post's og:image.
+    if ($gifUrl !== null) {
+        $gifPosition = $pdo->prepare('SELECT COALESCE(MAX(position), -1) + 1 FROM post_images WHERE post_id = ?');
+        $gifPosition->execute([$postId]);
+        $pdo->prepare('INSERT INTO post_images (post_id, image_path, position) VALUES (?, ?, ?)')
+            ->execute([$postId, $gifUrl, (int)$gifPosition->fetchColumn()]);
+    }
 
     if ($postType === 'poll') {
         $optionStmt = $pdo->prepare('INSERT INTO poll_options (post_id, option_text, position) VALUES (?, ?, ?)');

@@ -1158,6 +1158,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (window.KoodbookCardMenus) window.KoodbookCardMenus.init(items);
       if (window.KoodbookCommentReplies) window.KoodbookCommentReplies.init(items);
       if (window.KoodbookCommentTrim) window.KoodbookCommentTrim.init(items);
+      if (window.KoodbookGifs) window.KoodbookGifs.enhance(items);
       if (window.KoodbookEmoji) window.KoodbookEmoji.enhance(items);
       var firstNewComment = previousLast ? previousLast.nextElementSibling : items.firstElementChild;
       loading = false;
@@ -1319,6 +1320,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.KoodbookCardMenus) window.KoodbookCardMenus.init(node);
     if (window.KoodbookCommentReplies) window.KoodbookCommentReplies.init(node);
     if (window.KoodbookCommentTrim) window.KoodbookCommentTrim.init(node);
+    if (window.KoodbookGifs) window.KoodbookGifs.enhance(node);
     if (window.KoodbookEmoji) window.KoodbookEmoji.enhance(node);
   }
 

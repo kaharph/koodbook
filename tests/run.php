@@ -588,6 +588,92 @@ try {
         && str_contains($closedPage['body'], 'Poll closed'),
         'a closed poll keeps the last vote and takes no new ones');
 
+    // ----- GIF picker: GIPHY URLs only, attached to posts and comments ----
+    t_assert(giphy_url('https://media.giphy.com/media/abc123/giphy.gif') === 'https://media.giphy.com/media/abc123/giphy.gif'
+        && giphy_url('https://media0.giphy.com/media/abc123/giphy.webp') !== null
+        && giphy_url('https://evil.example/tracker.gif') === null
+        && giphy_url('http://media.giphy.com/media/abc123/giphy.gif') === null
+        && giphy_url('https://media.giphy.com/media/abc123/photo.jpg') === null,
+        'only https GIPHY gif, webp and mp4 media are accepted');
+
+    $gifSearch = t_request($baseUrl . '/gif_search.php?q=cats');
+    $gifSearchData = t_json($gifSearch);
+    t_assert(in_array($gifSearch['status'], [401, 503], true) && ($gifSearchData['ok'] ?? true) === false,
+        'GIF search answers JSON and refuses anonymous or unconfigured requests');
+
+    $gifPostTitle = '__regression_gif_' . bin2hex(random_bytes(4));
+    $postGif = 'https://media.giphy.com/media/' . bin2hex(random_bytes(6)) . '/giphy.gif';
+    $gifPostCreate = t_request($baseUrl . '/create_post.php', ['post' => [
+        'csrf_token' => $indexToken,
+        'post_type' => 'discussion',
+        'title' => $gifPostTitle,
+        'content' => 'This post carries a GIF from the picker.',
+        'gif_url' => $postGif,
+    ]], $tmpCookie);
+    $gifPostStmt = $pdo->prepare('SELECT id FROM posts WHERE user_id = ? AND title = ?');
+    $gifPostStmt->execute([$tempUserId, $gifPostTitle]);
+    $gifPostId = (int)$gifPostStmt->fetchColumn();
+    $gifRowStmt = $pdo->prepare('SELECT image_path FROM post_images WHERE post_id = ?');
+    $gifRowStmt->execute([$gifPostId]);
+    $storedPostGif = (string)$gifRowStmt->fetchColumn();
+    $gifPostPage = t_request($baseUrl . '/post.php?id=' . $gifPostId, [], $tmpCookie);
+    t_assert($gifPostCreate['status'] === 302 && $gifPostId > 0 && $storedPostGif === $postGif
+        && str_contains($gifPostPage['body'], 'src="' . $postGif . '"'),
+        'a GIF chosen in the composer is stored with the post and rendered from GIPHY');
+
+    $badGifTitle = '__regression_gif_bad_' . bin2hex(random_bytes(4));
+    $badGifPost = t_request($baseUrl . '/create_post.php', ['post' => [
+        'csrf_token' => $indexToken,
+        'post_type' => 'discussion',
+        'title' => $badGifTitle,
+        'content' => 'This one tries to attach a foreign image.',
+        'gif_url' => 'https://evil.example/tracker.gif',
+    ]], $tmpCookie);
+    $badGifStmt = $pdo->prepare('SELECT COUNT(*) FROM posts WHERE user_id = ? AND title = ?');
+    $badGifStmt->execute([$tempUserId, $badGifTitle]);
+    t_assert($badGifPost['status'] === 302 && (int)$badGifStmt->fetchColumn() === 0,
+        'a linked image outside GIPHY is refused');
+
+    $gifPage = t_request($baseUrl . '/post.php?id=' . $gifPostId, [], $tmpCookie);
+    $gifToken = t_csrf($gifPage['body']);
+    $commentGif = 'https://media.giphy.com/media/' . bin2hex(random_bytes(6)) . '/giphy.gif';
+    $gifComment = t_request($baseUrl . '/add_comment.php', ['post' => [
+        'csrf_token' => $gifToken,
+        'post_id' => $gifPostId,
+        'comment' => 'GIF below this line.',
+        'gif_url' => $commentGif,
+        'return_page' => 1,
+    ]], $tmpCookie);
+    $commentGifPage = t_request($baseUrl . '/post.php?id=' . $gifPostId, [], $tmpCookie);
+    t_assert($gifComment['status'] === 302
+        && str_contains($commentGifPage['body'], 'class="comment-gif"')
+        && str_contains($commentGifPage['body'], 'GIF below this line.')
+        && substr_count($commentGifPage['body'], $commentGif) === 1,
+        'a comment GIF renders as media and hides its URL');
+
+    $gifOnlyUrl = 'https://media.giphy.com/media/' . bin2hex(random_bytes(6)) . '/giphy.gif';
+    $gifOnlyComment = t_request($baseUrl . '/add_comment.php', [
+        'post' => [
+            'csrf_token' => $gifToken,
+            'post_id' => $gifPostId,
+            'comment' => '',
+            'gif_url' => $gifOnlyUrl,
+            'return_page' => 1,
+        ],
+        'headers' => ['Accept: application/json'],
+    ], $tmpCookie);
+    $gifOnlyData = t_json($gifOnlyComment);
+    t_assert($gifOnlyComment['status'] === 200 && ($gifOnlyData['ok'] ?? false) === true
+        && str_contains((string)($gifOnlyData['html'] ?? ''), 'class="comment-gif"'),
+        'a comment can be just a GIF');
+
+    $noTextNoGif = t_request($baseUrl . '/add_comment.php', ['post' => [
+        'csrf_token' => $gifToken,
+        'post_id' => $gifPostId,
+        'comment' => '   ',
+    ]], $tmpCookie);
+    t_assert($noTextNoGif['status'] === 302, 'an empty comment without a GIF is still rejected');
+
     // ----- Hardening: headers, dot paths, CLI tools, return_to --------------
     $headerProbe = t_request($baseUrl . '/index.php');
     t_assert(str_contains($headerProbe['headers'], "script-src 'self';")

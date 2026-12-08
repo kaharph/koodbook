@@ -843,6 +843,8 @@ function audit_uploads(PDO $pdo, string $folder = 'uploads'): array
     if ($relativeFolder !== '' && is_dir($root)) {
         $stems = [];
         foreach ($referenced as $path => $_) {
+            // A GIPHY GIF is embedded from its own CDN and has no file on disk.
+            if (preg_match('~^https://~i', $path)) continue;
             $stems[preg_replace('/\.[^.]+$/', '', $path)] = true;
             if (!is_file(upload_absolute_path($path))) $result['missing'][] = $path;
         }
@@ -2342,6 +2344,49 @@ function comment_locate(PDO $pdo, int $postId, int $commentId, int $limit = 30, 
     ];
 }
 
+/* ---------- GIFs (GIPHY) ---------- */
+
+/**
+ * A GIPHY media URL we are willing to store and embed, or null. Only GIF, WebP
+ * and MP4 media on giphy.com hosts are accepted, so a composer cannot attach an
+ * arbitrary remote image to a post or comment.
+ */
+function giphy_url(string $url): ?string
+{
+    $url = trim($url);
+    if ($url === '' || strlen($url) > 255) return null;
+    $parts = parse_url($url);
+    if (!$parts || strtolower((string)($parts['scheme'] ?? '')) !== 'https') return null;
+    if (!preg_match('/^(?:[a-z0-9-]+\.)*giphy\.com$/i', (string)($parts['host'] ?? ''))) return null;
+    if (!preg_match('/\.(?:gif|webp|mp4)$/i', (string)($parts['path'] ?? ''))) return null;
+    return $url;
+}
+
+/** The GIPHY picker: a GIF button, its search panel, and the field it fills. */
+function gif_picker(): string
+{
+    return '<span class="gif-picker-wrap">'
+        . '<button class="gif-toggle" type="button" data-gif-toggle aria-expanded="false" title="Add a GIF from GIPHY" aria-label="Add a GIF from GIPHY">GIF</button>'
+        . '<div class="gif-picker" data-gif-picker hidden></div>'
+        . '<input type="hidden" name="gif_url" value="" data-gif-input>'
+        . '<span class="gif-preview" data-gif-preview hidden></span>'
+        . '</span>';
+}
+
+/** The GIPHY URL a comment ends with, if it ends with one. */
+function comment_gif_url(string $text): ?string
+{
+    if (!preg_match('~(https://(?:[a-z0-9-]+\.)*giphy\.com/\S+)\s*$~i', $text, $match)) return null;
+    return giphy_url($match[1]);
+}
+
+/** The same comment without the trailing GIF URL, so only the image shows. */
+function comment_text_without_gif(string $text): string
+{
+    if (comment_gif_url($text) === null) return rtrim($text);
+    return rtrim((string)preg_replace('~(https://(?:[a-z0-9-]+\.)*giphy\.com/\S+)\s*$~i', '', $text));
+}
+
 /** Comments longer than this are trimmed to six lines behind a Show more button. */
 const COMMENT_TRIM_LENGTH = 480;
 
@@ -2352,10 +2397,21 @@ const COMMENT_TRIM_LENGTH = 480;
  */
 function comment_body_html(string $text): string
 {
-    $long = mb_strlen(trim($text)) > COMMENT_TRIM_LENGTH;
-    return '<p class="comment-text"' . ($long ? ' data-comment-long="1"' : '') . '>'
-        . nl2br(mention_links($text)) . '</p>'
-        . ($long ? '<button class="comment-more" type="button" data-comment-more aria-expanded="false" hidden>Show more</button>' : '');
+    // A comment may carry a GIPHY GIF on its own last line; that line becomes an
+    // image instead of visible URL text.
+    $gif = comment_gif_url($text);
+    $body = $gif !== null ? comment_text_without_gif($text) : $text;
+    $long = mb_strlen(trim($body)) > COMMENT_TRIM_LENGTH;
+    $html = '';
+    if (trim($body) !== '') {
+        $html .= '<p class="comment-text"' . ($long ? ' data-comment-long="1"' : '') . '>'
+            . nl2br(mention_links($body)) . '</p>'
+            . ($long ? '<button class="comment-more" type="button" data-comment-more aria-expanded="false" hidden>Show more</button>' : '');
+    }
+    if ($gif !== null) {
+        $html .= '<img class="comment-gif" src="' . e($gif) . '" alt="GIF" loading="lazy" decoding="async">';
+    }
+    return $html;
 }
 
 /**
@@ -2422,6 +2478,7 @@ function render_comment_threads(array $thread, array $post, ?array $viewer, stri
                 <input type="hidden" name="comment_sort" value="<?= e($sort) ?>">
                 <input name="comment" maxlength="2000" placeholder="Reply to <?= e($comment['commenter_name']) ?>..." required data-emoji-input data-mention-input>
                 <?= emoji_picker() ?>
+                <?= gif_picker() ?>
                 <button class="button button-small" type="submit">Reply</button>
             </form>
             <?php endif; ?>
@@ -2472,7 +2529,7 @@ function image_upload_field(string $label = 'Images', int $max = 6): void {
             <label class="file-label upload-add"><?= icon('image') ?> Add images
                 <input class="upload-input" type="file" name="images[]" accept="image/jpeg,image/png,image/webp,image/gif" multiple data-upload-input data-crop-default="square">
             </label>
-            <span class="upload-hint" data-upload-hint>Up to <?= $max ?> · 5MB each · automatically resized</span>
+            <span class="upload-hint" data-upload-hint>Up to <?= $max ?> · 5MB each · JPG, PNG, WEBP or GIF</span>
         </div>
         <div class="upload-previews" data-upload-previews hidden></div>
     </div>
@@ -2493,9 +2550,14 @@ function render_post_gallery(array $post, string $alt = 'Post image'): void {
     ?>
     <div class="post-gallery" data-gallery data-count="<?= $count ?>">
         <?php foreach ($images as $i => $path): ?>
-            <?php $src = e(url($path)); ?>
+            <?php $remote = preg_match('~^https://~i', (string)$path) === 1; ?>
+            <?php $src = e($remote ? (string)$path : url((string)$path)); ?>
             <a class="gallery-item" href="<?= $src ?>" data-gallery-item data-full="<?= $src ?>" aria-label="Open image <?= $i + 1 ?> of <?= $total ?>">
-                <?= responsive_image_tag((string)$path, $alt . ' ' . ($i + 1) . ' of ' . $total, '(max-width: 768px) 100vw, 640px', $i === 0) ?>
+                <?php if ($remote): ?>
+                    <img src="<?= $src ?>" alt="GIF <?= $i + 1 ?> of <?= $total ?>" loading="<?= $i === 0 ? 'eager' : 'lazy' ?>" decoding="async">
+                <?php else: ?>
+                    <?= responsive_image_tag((string)$path, $alt . ' ' . ($i + 1) . ' of ' . $total, '(max-width: 768px) 100vw, 640px', $i === 0) ?>
+                <?php endif; ?>
                 <?php if ($count === 'more' && $i === 3): ?><span class="gallery-more" aria-hidden="true">+<?= $total - 4 ?></span><?php endif; ?>
             </a>
         <?php endforeach; ?>

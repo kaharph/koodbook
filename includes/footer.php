@@ -39,6 +39,7 @@ $editorVersion = is_file($editorFile) ? (string) filemtime($editorFile) : '1';
 <script src="<?= e(url('assets/confirm.js')) ?>?v=<?= e(is_file(__DIR__ . '/../assets/confirm.js') ? (string) filemtime(__DIR__ . '/../assets/confirm.js') : '1') ?>"></script>
 <script src="<?= e(url('assets/image-editor.js')) ?>?v=<?= e($editorVersion) ?>"></script>
 <script src="<?= e(url('assets/emoji.js')) ?>?v=<?= e($emojiVersion) ?>"></script>
+<script src="<?= e(url('assets/gifs.js')) ?>?v=<?= e(is_file(__DIR__ . '/../assets/gifs.js') ? (string) filemtime(__DIR__ . '/../assets/gifs.js') : '1') ?>"></script>
 <script src="<?= e(url('assets/mentions.js')) ?>?v=<?= e($mentionVersion) ?>"></script>
 <script src="<?= e(url('assets/app.js')) ?>?v=<?= e($scriptVersion) ?>"></script>
 <?php if ($showComposerModal): ?>

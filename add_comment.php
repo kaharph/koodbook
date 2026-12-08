@@ -28,7 +28,12 @@ function comment_post_error(string $message, string $returnTo, int $status = 400
 if (!rate_limit_attempt($pdo, 'comment', 30, 600, 'user:' . $user['id'])) {
     comment_post_error(rate_limit_message('comment'), $returnToPost . '#comments', 429);
 }
-if ($comment === '' || mb_strlen($comment) > 2000) {
+// A GIF from the GIPHY picker can be the whole comment.
+$gifUrl = giphy_url((string)($_POST['gif_url'] ?? ''));
+if (trim((string)($_POST['gif_url'] ?? '')) !== '' && $gifUrl === null) {
+    comment_post_error('That GIF could not be attached. Pick one from the GIF picker.', $returnToPost);
+}
+if (($comment === '' && $gifUrl === null) || mb_strlen($comment) > 2000) {
     comment_post_error('Comment must be between 1 and 2,000 characters.', $returnToPost);
 }
 $postStmt = $pdo->prepare('SELECT id, user_id, visibility FROM posts WHERE id = ?');
@@ -67,6 +72,11 @@ if ($replyToComment > 0 && $parent && !$replyTarget) {
     $targetStmt = $pdo->prepare('SELECT cm.id, cm.user_id, cm.parent_comment_id, u.name FROM comments cm JOIN users u ON u.id = cm.user_id WHERE cm.id = ? AND cm.post_id = ? AND cm.parent_comment_id = ?');
     $targetStmt->execute([$replyToComment, $postId, (int)$parent['id']]);
     $replyTarget = $targetStmt->fetch() ?: null;
+}
+// The GIF sits on its own last line, where comment_body_html() turns it into
+// an image instead of showing the URL.
+if ($gifUrl !== null) {
+    $comment = trim($comment) === '' ? $gifUrl : $comment . "\n" . $gifUrl;
 }
 $insert = $pdo->prepare('INSERT INTO comments (post_id, user_id, parent_comment_id, comment) VALUES (?, ?, ?, ?)');
 $insert->execute([$postId, $user['id'], $parentId, $comment]);

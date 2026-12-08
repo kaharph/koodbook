@@ -238,6 +238,7 @@ require __DIR__ . '/includes/header.php';
                 <input type="hidden" name="comment_sort" value="<?= e($commentSort) ?>">
                 <input name="comment" maxlength="2000" placeholder="Write a comment..." required data-emoji-input data-mention-input>
                 <?= emoji_picker() ?>
+                <?= gif_picker() ?>
                 <button class="button button-small" type="submit">Comment</button>
             </form>
             <?php endif; ?>

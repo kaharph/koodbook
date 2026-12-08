@@ -2347,6 +2347,36 @@ summary:focus-visible,
 .emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
 .emoji-item { padding: 3px 0; border: 0; border-radius: 6px; background: none; font-size: 20px; line-height: 1.3; cursor: pointer; }
 .emoji-item:hover, .emoji-item:focus-visible { background: var(--ivory); outline: none; }
+/* GIPHY picker: the GIF button, its floating search panel, and the chosen GIF. */
+.gif-picker-wrap { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.gif-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 32px; height: 32px; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--ivory); color: var(--muted); font: inherit; font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em; cursor: pointer; }
+.gif-toggle:hover, .gif-toggle:focus-visible, .gif-toggle[aria-expanded="true"] { border-color: var(--green-forest); color: var(--green-forest); }
+.composer-toolbar .gif-toggle { width: auto; background: transparent; border-color: transparent; }
+.composer-toolbar .gif-toggle:hover, .composer-toolbar .gif-toggle:focus-visible, .composer-toolbar .gif-toggle[aria-expanded="true"] { background: var(--ivory); border-color: var(--ivory); color: var(--green-forest); }
+.gif-picker { width: min(340px, calc(100vw - 16px)); padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--white); box-shadow: 0 16px 34px rgba(16, 28, 22, 0.22); z-index: 40; overflow: hidden; }
+.gif-picker[hidden] { display: none; }
+/* assets/gifs.js floats the open panel on the viewport, so no card or dialog
+   clips it; the script supplies the coordinates. */
+.gif-picker.is-floating { position: fixed; right: auto; bottom: auto; }
+.gif-panel { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.gif-search { display: flex; gap: 6px; }
+.gif-search input { flex: 1; min-width: 0; padding: 7px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--white); font: inherit; font-size: 13px; }
+.gif-search .button { flex: none; }
+.gif-status { margin: 0; font-size: 12px; color: var(--muted); }
+.gif-status.is-error { color: var(--danger); }
+.gif-results { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; min-height: 80px; max-height: min(300px, 40vh); overflow-y: auto; }
+.gif-item { padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--ivory); overflow: hidden; cursor: pointer; }
+.gif-item img { display: block; width: 100%; height: 108px; object-fit: cover; }
+.gif-item:hover, .gif-item:focus-visible { border-color: var(--green-forest); }
+.gif-credit { align-self: flex-end; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+.gif-credit:hover, .gif-credit:focus-visible { color: var(--charcoal); }
+.gif-preview { display: inline-flex; align-items: center; gap: 4px; }
+.gif-preview[hidden] { display: none; }
+.gif-preview-thumb { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); }
+.gif-preview-remove { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--white); color: var(--charcoal); font-size: 13px; line-height: 1; cursor: pointer; }
+.gif-preview-remove:hover, .gif-preview-remove:focus-visible { border-color: var(--danger); color: var(--danger); }
+/* GIF a comment carries: shown under its text instead of the URL. */
+.comment-gif { display: block; max-width: min(320px, 100%); margin-top: 6px; border: 1px solid var(--border-light); border-radius: 10px; }
 @keyframes voice-pulse { 50% { opacity: 0.25; } }
 .message-audio { width: 260px; max-width: 100%; }
 .message-bubble:empty { display: none; }
