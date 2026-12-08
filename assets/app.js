@@ -296,12 +296,41 @@ document.addEventListener('DOMContentLoaded', () => {
       const field = menu.querySelector('input[type="hidden"]');
       if (!toggle || !panel || !field) return;
 
+      // A 196px wide, 280px tall panel opened from a phone toolbar or from the
+      // composer dialog was clipped by the screen or the dialog's scroll box.
+      // Float it on the viewport, like the emoji picker, and clamp it to the
+      // room the screen actually has.
+      const fitPanel = () => {
+        const gap = 8;
+        const margin = 8;
+        const anchor = toggle.getBoundingClientRect();
+        panel.classList.add('is-floating');
+        panel.style.left = 'auto';
+        panel.style.right = 'auto';
+        panel.style.top = 'auto';
+        panel.style.bottom = 'auto';
+        panel.style.maxHeight = 'none';
+        const spaceAbove = Math.max(0, anchor.top - gap - margin);
+        const spaceBelow = Math.max(0, window.innerHeight - anchor.bottom - gap - margin);
+        const openAbove = spaceAbove >= 160 || spaceAbove >= spaceBelow;
+        const room = Math.max(140, Math.min(280, openAbove ? spaceAbove : spaceBelow));
+        panel.style.maxHeight = Math.round(room) + 'px';
+        const width = panel.offsetWidth;
+        const height = Math.min(panel.offsetHeight, room);
+        let left = anchor.left;
+        left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - width - margin));
+        const top = openAbove ? anchor.top - gap - height : anchor.bottom + gap;
+        panel.style.left = Math.round(left) + 'px';
+        panel.style.top = Math.round(Math.max(margin, top)) + 'px';
+      };
+
       toggle.addEventListener('click', () => {
         const open = panel.hidden;
         closeMenus(menu);
         panel.hidden = !open;
         toggle.setAttribute('aria-expanded', String(open));
         if (open) {
+          fitPanel();
           const first = panel.querySelector('[data-menu-value]');
           if (first) first.focus();
         }

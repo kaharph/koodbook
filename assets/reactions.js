@@ -89,6 +89,8 @@
         render(row, data.reactions || []);
         const palette = row.querySelector('[data-react-picker]');
         if (palette) palette.hidden = true;
+        const openActions = row.querySelector('.message-actions.is-open');
+        if (openActions) openActions.classList.remove('is-open');
         const toggle = row.querySelector('[data-react]');
         if (toggle) toggle.setAttribute('aria-expanded', 'false');
       })
@@ -104,6 +106,30 @@
     });
   }
 
+  /**
+   * Keep the palette on screen. It used to hang off the action row, which the
+   * chat card clips and which sits outside the bubble on a phone, so the right
+   * half of the palette was cut off. Fixed coordinates clamp it to the viewport.
+   */
+  function placePalette(palette, toggle) {
+    if (!palette || !toggle) return;
+    const gap = 8;
+    const margin = 8;
+    palette.classList.add('is-floating');
+    const rect = toggle.getBoundingClientRect();
+    const width = palette.offsetWidth || 132;
+    const height = palette.offsetHeight || 32;
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - width - margin));
+    let top = rect.top - gap - height;
+    if (top < margin) top = rect.bottom + gap;
+    top = Math.min(Math.max(margin, top), Math.max(margin, window.innerHeight - height - margin));
+    palette.style.left = Math.round(left) + 'px';
+    palette.style.right = 'auto';
+    palette.style.top = Math.round(top) + 'px';
+    palette.style.bottom = 'auto';
+  }
+
   /** A chip toggles your pick; React opens the palette. */
   function bindClick(thread, context) {
     // Only one palette is open at a time: two overlapping palettes would let a
@@ -113,6 +139,9 @@
         if (picker === except || picker.hidden) return;
         picker.hidden = true;
         const row = picker.closest('[data-message-id]');
+        // The row is hover-only; it stays put while its palette is open.
+        const wrap = picker.closest('.message-actions');
+        if (wrap) wrap.classList.remove('is-open');
         const toggle = row ? row.querySelector('[data-react]') : null;
         if (toggle) toggle.setAttribute('aria-expanded', 'false');
       });
@@ -139,7 +168,19 @@
       closePickers(palette);
       palette.hidden = !opening;
       toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      const actions = palette.closest('.message-actions');
+      if (actions) actions.classList.toggle('is-open', opening);
+      if (opening) placePalette(palette, toggle);
     });
+
+    // A fixed palette would drift away from its message, so scrolling the
+    // thread or resizing the window closes it instead.
+    function closeFloating() {
+      if (thread.querySelector('[data-react-picker].is-floating:not([hidden])')) closePickers(null);
+    }
+    thread.addEventListener('scroll', closeFloating, { passive: true });
+    window.addEventListener('scroll', closeFloating, true);
+    window.addEventListener('resize', closeFloating);
   }
 
   window.KoodbookReactions = { chips, render, apply, picker, bindClick };

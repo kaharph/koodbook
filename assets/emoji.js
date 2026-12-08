@@ -79,18 +79,47 @@
       panel.appendChild(buildPanel());
       bindFormTargets(toggle.closest('form'));
 
+      // A tall palette anchored inside the page was cut off by the chat card,
+      // the composer dialog and the comment thread, each of which clips its own
+      // overflow. Floating it on the viewport keeps every emoji reachable, and
+      // the coordinates below keep it inside a phone screen.
       function positionPanel() {
         if (panel.hidden) return;
-        // Open toward the side with room, so a picker at the left of an answer
-        // form or the right of a comment form stays inside the viewport.
-        panel.style.left = 'auto';
-        panel.style.right = '0';
+        const gap = 8;
+        const margin = 8;
         const rect = wrap.getBoundingClientRect();
-        const spaceRight = window.innerWidth - rect.left - 12;
-        if (spaceRight >= panel.offsetWidth) {
-          panel.style.left = '0';
-          panel.style.right = 'auto';
+        panel.classList.add('is-floating');
+        const width = Math.min(panel.offsetWidth || 320, window.innerWidth - margin * 2);
+        panel.style.width = Math.round(width) + 'px';
+        panel.style.maxHeight = 'none';
+        const spaceAbove = Math.max(0, rect.top - gap - margin);
+        const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - gap - margin);
+        // Above the field is the usual spot; go below it when there is more room.
+        const openAbove = spaceAbove >= 200 || spaceAbove >= spaceBelow;
+        const room = Math.max(120, Math.min(320, openAbove ? spaceAbove : spaceBelow));
+        panel.style.maxHeight = Math.round(room) + 'px';
+        const height = Math.min(panel.offsetHeight || room, room);
+        // Line the panel up with the button, then pull it back inside the screen.
+        let left = rect.right - width;
+        if (left < margin) left = rect.left;
+        left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - width - margin));
+        const top = openAbove ? rect.top - gap - height : rect.bottom + gap;
+        panel.style.left = Math.round(left) + 'px';
+        panel.style.right = 'auto';
+        panel.style.top = Math.round(Math.max(margin, top)) + 'px';
+        panel.style.bottom = 'auto';
+      }
+
+      // A floating panel stays glued to its field, and closes once that field
+      // has scrolled out of view.
+      function reposition() {
+        if (panel.hidden) return;
+        const rect = wrap.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
+          close(false);
+          return;
         }
+        positionPanel();
       }
 
       function close(returnFocus) {
@@ -115,6 +144,10 @@
       });
 
       window.addEventListener('resize', positionPanel);
+      window.addEventListener('scroll', (event) => {
+        if (event.target && panel.contains(event.target)) return;
+        reposition();
+      }, true);
 
       panel.addEventListener('click', (event) => {
         const item = event.target.closest ? event.target.closest('[data-emoji]') : null;

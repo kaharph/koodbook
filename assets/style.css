@@ -833,11 +833,14 @@ a:focus-visible { outline: 2px solid var(--green-forest); outline-offset: 2px; b
 .composer-menu { position: relative; display: flex; }
 .composer-menu-panel {
   position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30;
-  min-width: 196px; max-height: 280px; overflow-y: auto;
+  min-width: 196px; max-width: calc(100vw - 16px); max-height: 280px; overflow-y: auto;
   padding: 6px; border: 1px solid var(--border); border-radius: 14px;
   background: var(--white); box-shadow: 0 16px 34px rgba(16, 28, 22, 0.2);
 }
 .composer-menu-panel[hidden] { display: none; }
+/* assets/app.js floats the open panel on the viewport so neither a phone screen
+   nor the composer dialog's scrolling box can clip it. */
+.composer-menu-panel.is-floating { position: fixed; right: auto; bottom: auto; max-width: none; }
 .composer-menu-item {
   display: flex; align-items: center; gap: 9px; width: 100%;
   padding: 9px 10px; border: 0; border-radius: 9px;
@@ -2209,6 +2212,8 @@ summary:focus-visible,
 .message-react-picker { display: inline-flex; align-items: center; gap: 2px; }
 .message-actions .message-react-picker { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 26; padding: 4px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--white); box-shadow: 0 10px 24px rgba(16, 28, 22, 0.16); }
 .from-me .message-actions .message-react-picker { left: auto; right: 0; }
+/* assets/reactions.js clamps the open palette to the screen on fixed coordinates. */
+.message-react-picker.is-floating { position: fixed; left: auto; right: auto; bottom: auto; }
 .message-react-picker[hidden] { display: none; }
 .message-react-choice { padding: 0 3px; border: 0; border-radius: 5px; background: none; font-size: 15px; line-height: 1.4; cursor: pointer; }
 .message-react-choice:hover, .message-react-choice:focus-visible { background: var(--ivory); outline: none; }
@@ -2296,6 +2301,9 @@ summary:focus-visible,
 .message-emoji[aria-expanded="true"] { border-color: var(--green-forest); color: var(--green-forest); }
 .emoji-picker { position:absolute; right:0; bottom:calc(100% + 8px); max-width:calc(100vw - 32px); z-index: 30; width: min(320px, calc(100vw - 56px)); max-height: min(280px, 46vh); overflow-y: auto; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--white); box-shadow: 0 14px 30px rgba(16, 28, 22, 0.18); }
 .emoji-picker[hidden] { display: none; }
+/* assets/emoji.js floats the open palette on the viewport so no card, dialog
+   or scrolling thread can clip it; the script supplies the coordinates. */
+.emoji-picker.is-floating { position: fixed; right: auto; bottom: auto; max-width: none; }
 .emoji-group + .emoji-group { margin-top: 10px; }
 .emoji-group-title { margin: 0 0 4px; font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
