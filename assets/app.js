@@ -1766,7 +1766,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('form[data-draft-key]').forEach(function (form) {
     var key = 'koodbook-draft:' + form.getAttribute('data-draft-key');
     var fields = Array.from(form.querySelectorAll('input, textarea, select')).filter(function (field) {
-      return field.name && field.type !== 'hidden' && field.type !== 'file' && field.type !== 'password' && field.type !== 'submit';
+      if (!field.name || field.type === 'file' || field.type === 'password' || field.type === 'submit') return false;
+      // Keep the composer's type/category/visibility selectors in the draft so a
+      // restored draft reopens on the same post type (and keeps its title visible).
+      if (field.type === 'hidden' && !/^(post_type|category_id|visibility)$/.test(field.name)) return false;
+      return true;
     });
     if (!fields.length) return;
     var status = document.createElement('div');
@@ -1786,13 +1790,20 @@ document.addEventListener('DOMContentLoaded', () => {
     try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (error) { saved = null; }
     var current = {};
     fields.forEach(function (field) { current[field.name] = fieldValue(field); });
-    var hasContent = Object.keys(current).some(function (name) { return current[name] !== ''; });
+    // Only visible text fields count as "content" for the restore guard; hidden
+    // selectors (post_type, category_id, visibility) always carry a value.
+    var hasContent = fields.some(function (field) {
+      return field.type !== 'hidden' && fieldValue(field) !== '';
+    });
     if (saved && saved.values && !hasContent) {
       fields.forEach(function (field) {
         if (!(field.name in saved.values)) return;
         if (field.type === 'checkbox') field.checked = saved.values[field.name] === '1';
         else field.value = saved.values[field.name];
       });
+      // Re-run type-dependent field visibility now that post_type may have changed.
+      var postTypeField = form.querySelector('[name="post_type"]');
+      if (postTypeField) postTypeField.dispatchEvent(new Event('change', { bubbles: true }));
       statusText.textContent = 'Draft restored';
       clear.hidden = false;
     } else if (saved) {
@@ -1806,7 +1817,7 @@ document.addEventListener('DOMContentLoaded', () => {
       var empty = true;
       fields.forEach(function (field) {
         values[field.name] = fieldValue(field);
-        if (values[field.name] !== '') empty = false;
+        if (field.type !== 'hidden' && values[field.name] !== '') empty = false;
       });
       if (empty) {
         localStorage.removeItem(key);
