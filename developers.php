@@ -25,8 +25,6 @@ if ($skillFilter !== '') {
 
 // Exclude suspended users.
 $where[] = 'u.status = "active"';
-// Hide obvious test/placeholder accounts from the public listing.
-$where[] = "u.name NOT LIKE '%test%' AND u.name NOT LIKE '%probe%' AND u.name NOT LIKE '%csp%'"
 
 $whereSql = 'WHERE ' . implode(' AND ', $where);
 
