@@ -19,6 +19,8 @@
         $password   = (string) ($_POST['password'] ?? '');
         if ($name === '' || mb_strlen($name) > 80 || ! filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8) {
             $error = 'Enter a name, valid email, and password of at least 8 characters.';
+        } elseif (! is_safe_display_name($name)) {
+            $error = 'Display name may only contain letters, numbers, spaces, and basic punctuation (hyphen, apostrophe, period).';
         } else {
             try {
                 $stmt = $pdo->prepare('INSERT INTO users (name,email,password) VALUES (?,?,?)');
@@ -30,7 +32,16 @@
                 create_welcome_notification($pdo, (int) $_SESSION['user_id']);
                 flash('Account created. We sent a verification link to ' . $email . '.');
                 redirect('index.php');
-            } catch (PDOException $e) {$error = 'That email address is already registered.';}
+            } catch (PDOException $e) {
+                // 1062 = MySQL duplicate-key (email unique constraint).
+                $mysqlCode = (int) ($e->errorInfo[1] ?? 0);
+                if ($mysqlCode === 1062 || $e->getCode() === '23000') {
+                    $error = 'That email address is already registered.';
+                } else {
+                    error_log('Registration failed: ' . $e->getMessage());
+                    $error = 'Registration failed. Please try again later.';
+                }
+            }
         }
     }
     }

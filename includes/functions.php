@@ -12,6 +12,18 @@ function e(?string $value): string {
     return htmlspecialchars($value ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/**
+ * Reject display names that use characters from Unicode blocks commonly abused
+ * for spoofing (Mathematical Alphanumeric Symbols, Fullwidth, Enclosed, etc.).
+ * Only letters, numbers, spaces, hyphens, apostrophes and periods are allowed.
+ */
+function is_safe_display_name(string $name): bool {
+    // Allow ASCII letters, digits, space, hyphen, apostrophe, period.
+    // Also allow common Latin accented letters (U+00C0-U+024F) for real names.
+    return (bool) preg_match('/^[\p{L}\p{N} .\'-]+$/u', $name)
+        && ! preg_match('/[\x{1D400}-\x{1D7FF}\x{FF00}-\x{FFEF}\x{2460}-\x{24FF}\x{1F100}-\x{1F1FF}]/u', $name);
+}
+
 /** Escape text and wrap search terms in <mark> without exposing raw HTML. */
 /**
  * Build a MySQL BOOLEAN MODE expression from a user search string.
