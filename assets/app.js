@@ -276,6 +276,80 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   initHighlight(document);
 
+  /* ---------- composer toolbar: icon menus and the visibility switch ---------- */
+
+  const composerMenus = Array.from(document.querySelectorAll('[data-composer-menu]'));
+  if (composerMenus.length) {
+    const closeMenus = (except) => {
+      composerMenus.forEach((menu) => {
+        if (menu === except) return;
+        const panel = menu.querySelector('[data-menu-panel]');
+        const toggle = menu.querySelector('[data-menu-toggle]');
+        if (panel) panel.hidden = true;
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
+      });
+    };
+
+    composerMenus.forEach((menu) => {
+      const toggle = menu.querySelector('[data-menu-toggle]');
+      const panel = menu.querySelector('[data-menu-panel]');
+      const field = menu.querySelector('input[type="hidden"]');
+      if (!toggle || !panel || !field) return;
+
+      toggle.addEventListener('click', () => {
+        const open = panel.hidden;
+        closeMenus(menu);
+        panel.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        if (open) {
+          const first = panel.querySelector('[data-menu-value]');
+          if (first) first.focus();
+        }
+      });
+
+      panel.addEventListener('click', (event) => {
+        const choice = event.target instanceof Element ? event.target.closest('[data-menu-value]') : null;
+        if (!choice) return;
+        field.value = choice.dataset.menuValue || '';
+        const prefix = menu.classList.contains('composer-type') ? 'Post type' : 'Category';
+        const label = choice.dataset.menuLabel || '';
+        toggle.setAttribute('aria-label', prefix + ': ' + label);
+        toggle.title = prefix + ': ' + label;
+        if (menu.classList.contains('composer-type')) menu.dataset.active = field.value;
+        closeMenus();
+        toggle.focus();
+        // The post-type switch above listens for this to show its own fields.
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      panel.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        closeMenus();
+        toggle.focus();
+      });
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-composer-menu]')) closeMenus();
+    });
+
+    // Earth, people, lock: one button cycling how far the post travels.
+    const visibilityOrder = [['public', 'Public'], ['followers', 'Followers'], ['private', 'Only me']];
+    document.querySelectorAll('[data-composer-visibility]').forEach((wrap) => {
+      const field = wrap.querySelector('input[type="hidden"]');
+      const toggle = wrap.querySelector('[data-visibility-toggle]');
+      if (!field || !toggle) return;
+      toggle.addEventListener('click', () => {
+        const index = visibilityOrder.findIndex(([value]) => value === field.value);
+        const [value, label] = visibilityOrder[(index + 1) % visibilityOrder.length];
+        field.value = value;
+        wrap.dataset.active = value;
+        toggle.setAttribute('aria-label', 'Who can see this: ' + label);
+        toggle.title = 'Who can see this: ' + label;
+      });
+    });
+  }
+
   /* ---------- composer: fields revealed by the selected post type ---------- */
 
   const composerType = document.querySelector('#composer-post-type');

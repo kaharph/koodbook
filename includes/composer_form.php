@@ -3,21 +3,36 @@
  * Shared new-post composer. The feed renders it inline; every other signed-in
  * page renders the same form inside the "New post" dialog.
  *
+ * The toolbar is icons only: images, post type, category, emoji and who can see
+ * the post, with the post button on the right. Title and topics are the only
+ * fields that need words, so they stay as placeholder-only inputs above it.
+ *
  * Expects: $user, $categories, $popularTags. Optional: $composerDraftKey.
  */
 $composerDraftKey = $composerDraftKey ?? 'composer-new';
+$composerTypes = [
+    'discussion' => ['label' => 'Discussion', 'icon' => 'comment'],
+    'question' => ['label' => 'Question', 'icon' => 'question'],
+    'snippet' => ['label' => 'Code snippet', 'icon' => 'code'],
+    'project' => ['label' => 'Project showcase', 'icon' => 'project'],
+];
+$composerVisibilities = [
+    'public' => ['label' => 'Public', 'icon' => 'globe'],
+    'followers' => ['label' => 'Followers', 'icon' => 'users'],
+    'private' => ['label' => 'Only me', 'icon' => 'lock'],
+];
 ?>
 <div class="card composer">
     <form action="<?= e(url('create_post.php')) ?>" method="post" enctype="multipart/form-data" data-draft-key="<?= e($composerDraftKey) ?>">
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
         <div class="composer-head">
-            <?= avatar_html($user['profile_picture'], $user['name']) ?>
+            <?= avatar_html($user['profile_picture'], $user['name'], 'avatar composer-avatar') ?>
             <div class="composer-main">
-                <textarea name="content" required maxlength="10000" aria-label="Post content" placeholder="Ask a question, share a project, or start a discussion… Markdown supported." data-emoji-input data-mention-input></textarea>
+                <textarea name="content" required maxlength="10000" aria-label="Post content" placeholder="What's happening?" data-emoji-input data-mention-input></textarea>
                 <span class="composer-limit" data-limit-for="content" data-limit-label="Content" hidden></span>
             </div>
         </div>
-        <div class="composer-bottom">
+        <div class="composer-extra">
             <div class="composer-field">
                 <input type="text" name="title" maxlength="160" aria-label="Post title (optional)" placeholder="Post title (optional)" data-emoji-input>
                 <span class="composer-limit" data-limit-for="title" data-limit-label="Title" hidden></span>
@@ -26,31 +41,51 @@ $composerDraftKey = $composerDraftKey ?? 'composer-new';
                 <input type="text" name="tags" maxlength="500" list="composer-tags" placeholder="Topics, e.g. php, laravel, mysql" aria-label="Topics (comma-separated)">
                 <span class="composer-limit" data-limit-for="tags" data-limit-label="Topics" hidden></span>
             </div>
-            <select name="post_type" id="composer-post-type">
-                <option value="discussion">Discussion</option>
-                <option value="question">Question</option>
-                <option value="snippet">Code Snippet</option>
-                <option value="project">Project Showcase</option>
-            </select>
-            <select name="category_id">
-                <option value="">Category</option>
-                <?php foreach ($categories as $cat): ?>
-                    <option value="<?= (int) $cat['id'] ?>"><?= e($cat['category_name']) ?></option>
-                <?php endforeach; ?>
-            </select>
-            <select name="visibility" aria-label="Who can see this post">
-                <?php visibility_options(); ?>
-            </select>
-            <div class="composer-actions">
+        </div>
+        <div class="composer-toolbar">
+            <div class="composer-tools">
+                <?php image_upload_field('Images'); ?>
+                <div class="composer-menu composer-type" data-composer-menu data-active="discussion">
+                    <input type="hidden" name="post_type" id="composer-post-type" value="discussion">
+                    <button class="composer-icon" type="button" data-menu-toggle aria-haspopup="true" aria-expanded="false" aria-label="Post type: Discussion" title="Post type: Discussion">
+                        <?php foreach ($composerTypes as $value => $meta): ?>
+                            <span class="composer-icon-variant" data-icon-variant="<?= e($value) ?>"><?= icon($meta['icon']) ?></span>
+                        <?php endforeach; ?>
+                    </button>
+                    <div class="composer-menu-panel" data-menu-panel role="menu" hidden>
+                        <?php foreach ($composerTypes as $value => $meta): ?>
+                            <button class="composer-menu-item" type="button" role="menuitem" data-menu-value="<?= e($value) ?>" data-menu-label="<?= e($meta['label']) ?>"><?= icon($meta['icon']) ?><span><?= e($meta['label']) ?></span></button>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <div class="composer-menu composer-category" data-composer-menu>
+                    <input type="hidden" name="category_id" value="">
+                    <button class="composer-icon" type="button" data-menu-toggle aria-haspopup="true" aria-expanded="false" aria-label="Category: no category" title="Category: no category"><?= icon('tag') ?></button>
+                    <div class="composer-menu-panel" data-menu-panel role="menu" hidden>
+                        <button class="composer-menu-item" type="button" role="menuitem" data-menu-value="" data-menu-label="no category"><?= icon('tag') ?><span>No category</span></button>
+                        <?php foreach ($categories as $cat): ?>
+                            <button class="composer-menu-item" type="button" role="menuitem" data-menu-value="<?= (int) $cat['id'] ?>" data-menu-label="<?= e(strtolower($cat['category_name'])) ?>"><?= icon('tag') ?><span><?= e($cat['category_name']) ?></span></button>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
                 <?= emoji_picker() ?>
+                <div class="composer-visibility" data-composer-visibility data-active="public">
+                    <input type="hidden" name="visibility" value="public">
+                    <button class="composer-icon" type="button" data-visibility-toggle aria-label="Who can see this: Public" title="Who can see this: Public">
+                        <?php foreach ($composerVisibilities as $value => $meta): ?>
+                            <span class="composer-icon-variant" data-icon-variant="<?= e($value) ?>"><?= icon($meta['icon']) ?></span>
+                        <?php endforeach; ?>
+                    </button>
+                </div>
+            </div>
+            <div class="composer-actions">
                 <button class="button button-secondary" type="button" data-composer-cancel hidden>Cancel</button>
-                <button class="button" type="submit">Publish</button>
+                <button class="button composer-post" type="submit">Post</button>
             </div>
         </div>
         <datalist id="composer-tags">
             <?php foreach ($popularTags as $tag): ?><option value="<?= e($tag['name']) ?>"></option><?php endforeach; ?>
         </datalist>
-        <?php image_upload_field('Images'); ?>
         <div class="composer-fields" data-for-type="snippet" hidden>
             <label>Programming language
                 <input type="text" name="programming_language" maxlength="50" placeholder="e.g. PHP, JavaScript, Python" data-required="true">

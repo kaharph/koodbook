@@ -716,22 +716,26 @@ a:focus-visible { outline: 2px solid var(--green-forest); outline-offset: 2px; b
 .qa-status.has-answers { background: #eef7ed; color: #276749; border-color: #c6ebd9; }
 .qa-status.is-accepted { background: var(--green-fill); color: var(--green-accent); border-color: var(--green-fill); }
 
-/* Composer */
-.composer { padding: 18px; }
+/* Composer: one quiet text line and an icon toolbar, like a chat box. */
+.composer { padding: 14px 16px 10px; }
 .composer-head { display: flex; gap: 12px; align-items: flex-start; }
+.composer-avatar { width: 40px; height: 40px; flex: none; }
 .composer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .composer-head textarea {
   flex: 1;
-  min-height: 64px;
+  min-height: 56px;
   resize: vertical;
-  border: 1px solid var(--border);
-  background: var(--ivory);
+  border: 0;
+  background: transparent;
   border-radius: var(--radius-sm);
-  padding: 12px;
+  padding: 8px 0;
   font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
   color: var(--charcoal);
 }
-.composer-head textarea:focus { outline: none; border-color: var(--green-forest); background: var(--white); }
+.composer-head textarea::placeholder { color: var(--muted); }
+.composer-head textarea:focus { outline: none; background: transparent; }
 .composer-bottom {
   display: flex;
   gap: 10px;
@@ -762,6 +766,89 @@ a:focus-visible { outline: 2px solid var(--green-forest); outline-offset: 2px; b
   flex-wrap: wrap;
 }
 .composer-actions .button { margin-left: 0; }
+
+/* Title and topics are the only fields that need words, so they sit above the
+   toolbar as placeholder-only inputs instead of labelled rows. */
+.composer-extra { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 0 52px; }
+.composer-extra .composer-field { flex: 1 1 220px; }
+.composer-extra input[type=text] {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  border-radius: 0;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--charcoal);
+}
+.composer-extra input[type=text]::placeholder { color: var(--muted); }
+.composer-extra input[type=text]:focus { outline: none; border-bottom-color: var(--border); }
+
+.composer-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 6px 0 0 52px; }
+/* The dialog's cancel button only appears once there is something to discard. */
+.composer [data-composer-cancel][hidden] { display: none; }
+.composer-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* Every toolbar control is the same circle: images, post type, category, emoji,
+   visibility. The words live in the tooltip and the accessible name. */
+.composer-icon, .composer-toolbar .emoji-toggle {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0;
+  border: 0; border-radius: 50%;
+  background: transparent; color: var(--charcoal);
+  cursor: pointer;
+}
+.composer-icon:hover, .composer-icon[aria-expanded="true"],
+.composer-toolbar .emoji-toggle:hover, .composer-toolbar .emoji-toggle[aria-expanded="true"] {
+  background: var(--ivory); color: var(--green-forest);
+}
+.composer-icon .icon, .composer-toolbar .emoji-toggle .icon { width: 20px; height: 20px; }
+.composer-icon-variant { display: none; align-items: center; justify-content: center; }
+[data-active="discussion"] [data-icon-variant="discussion"],
+[data-active="question"] [data-icon-variant="question"],
+[data-active="snippet"] [data-icon-variant="snippet"],
+[data-active="project"] [data-icon-variant="project"],
+[data-active="public"] [data-icon-variant="public"],
+[data-active="followers"] [data-icon-variant="followers"],
+[data-active="private"] [data-icon-variant="private"] { display: inline-flex; }
+
+/* The image picker becomes a toolbar button; previews drop to their own row. */
+.composer-toolbar .upload-field { display: contents; }
+.composer-toolbar .upload-bar { display: contents; }
+.composer-toolbar .upload-title, .composer-toolbar .upload-hint { display: none; }
+.composer-toolbar .upload-add {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0;
+  border: 0; border-radius: 50%;
+  background: transparent; color: var(--charcoal);
+  font-size: 0; /* the words stay for screen readers; the icon carries the button */
+}
+.composer-toolbar .upload-add:hover, .composer-toolbar .upload-add:focus-within { background: var(--ivory); color: var(--green-forest); }
+.composer-toolbar .upload-add .icon { width: 20px; height: 20px; }
+.composer-toolbar .upload-previews { flex-basis: 100%; margin-top: 6px; }
+/* An empty preview strip must not claim a line of its own in the toolbar. */
+.composer-toolbar .upload-previews[hidden] { display: none; }
+
+.composer-menu { position: relative; display: flex; }
+.composer-menu-panel {
+  position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30;
+  min-width: 196px; max-height: 280px; overflow-y: auto;
+  padding: 6px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--white); box-shadow: 0 16px 34px rgba(16, 28, 22, 0.2);
+}
+.composer-menu-panel[hidden] { display: none; }
+.composer-menu-item {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 9px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--charcoal);
+  font: inherit; font-size: 13.5px; text-align: left; cursor: pointer;
+}
+.composer-menu-item:hover, .composer-menu-item:focus-visible { background: var(--ivory); color: var(--green-forest); }
+.composer-menu-item .icon { width: 16px; height: 16px; color: var(--muted); }
+.composer-menu-item:hover .icon, .composer-menu-item:focus-visible .icon { color: inherit; }
+
+.composer-post { border-radius: 999px; padding: 9px 22px; font-weight: 700; }
 .composer-bottom [data-composer-cancel][hidden] { display: none; }
 
 /* Search submit sits inside the header pill, at its right edge. */
