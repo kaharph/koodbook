@@ -1328,6 +1328,309 @@
   box-shadow: var(--brutal-shadow);
 }
 
+/* ---------- Messages, inbox, panels ---------- */
+
+[data-theme="brutal"] .message-panel {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .message-panel-head {
+  border-bottom: 2px solid var(--brutal-ink);
+  background: var(--brutal-card);
+}
+
+[data-theme="brutal"] .message-panel-peer {
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .messages-inbox-empty {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .side-card {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .topbar-inner {
+  border-bottom: 2px solid var(--brutal-ink);
+}
+
+[data-theme="brutal"] .user-menu-panel {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow);
+}
+
+/* ---------- Poll editor ---------- */
+
+[data-theme="brutal"] .poll-editor {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .poll-option-list {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+/* ---------- Forward / upload ---------- */
+
+[data-theme="brutal"] .forward-card {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .forward-list {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+[data-theme="brutal"] .upload-bar {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+[data-theme="brutal"] .upload-previews {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+/* ---------- Composer modal ---------- */
+
+[data-theme="brutal"] .composer-modal-head {
+  border-bottom: 2px solid var(--brutal-ink);
+}
+
+[data-theme="brutal"] .composer-modal-inner {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+/* ---------- Profile editor ---------- */
+
+[data-theme="brutal"] .profile-editor-actions {
+  border-top: 2px solid var(--brutal-ink);
+}
+
+[data-theme="brutal"] .profile-editor-banner {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+[data-theme="brutal"] .profile-editor-fields {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+[data-theme="brutal"] .profile-editor-head {
+  border-bottom: 2px solid var(--brutal-ink);
+}
+
+[data-theme="brutal"] .profile-editor-photo {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+/* ---------- Forms ---------- */
+
+[data-theme="brutal"] .form-actions,
+[data-theme="brutal"] .comment-form-actions,
+[data-theme="brutal"] .comment-form-top {
+  border-top: 2px solid var(--brutal-ink);
+}
+
+[data-theme="brutal"] .button-small {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .button-small:hover {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+
+/* ---------- Auth, breadcrumbs, calls ---------- */
+
+[data-theme="brutal"] .auth-wrap {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .call-bar {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .call-overlay {
+  background: rgba(17, 17, 17, 0.58);
+}
+
+/* ---------- Cases ---------- */
+
+[data-theme="brutal"] .case-content,
+[data-theme="brutal"] .case-timeline {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+/* ---------- Comments ---------- */
+
+[data-theme="brutal"] .comment-list {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+[data-theme="brutal"] .comment-menu {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .comment-pin-form {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+[data-theme="brutal"] .comment-react,
+[data-theme="brutal"] .comment-reactions {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+/* ---------- Groups ---------- */
+
+[data-theme="brutal"] .group-member-list,
+[data-theme="brutal"] .group-settings-section {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+[data-theme="brutal"] .group-member-menu {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+/* ---------- Media ---------- */
+
+[data-theme="brutal"] .media-grid,
+[data-theme="brutal"] .media-file-list,
+[data-theme="brutal"] .media-link-list,
+[data-theme="brutal"] .media-tabs {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+/* ---------- Notifications ---------- */
+
+[data-theme="brutal"] .notification-digests,
+[data-theme="brutal"] .notification-actions {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+/* ---------- Profile ---------- */
+
+[data-theme="brutal"] .profile-actions,
+[data-theme="brutal"] .profile-banner,
+[data-theme="brutal"] .profile-stats {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+/* ---------- Rooms ---------- */
+
+[data-theme="brutal"] .room-activity,
+[data-theme="brutal"] .room-invite-list,
+[data-theme="brutal"] .room-list-item,
+[data-theme="brutal"] .room-members,
+[data-theme="brutal"] .room-thread {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+/* ---------- Setup / onboarding ---------- */
+
+[data-theme="brutal"] .setup-flow,
+[data-theme="brutal"] .setup-banner {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
+/* ---------- Uploads ---------- */
+
+[data-theme="brutal"] .upload-item,
+[data-theme="brutal"] .upload-preview {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+/* ---------- Forward / lightbox ---------- */
+
+[data-theme="brutal"] .forward-preview,
+[data-theme="brutal"] .forward-option {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+[data-theme="brutal"] .lightbox-preview,
+[data-theme="brutal"] .lightbox-previews {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
+
+/* ---------- Admin ---------- */
+
+[data-theme="brutal"] .admin-bulk {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+  box-shadow: var(--brutal-shadow-xs);
+}
+
 /* ---------- Narrow screens: same 2px borders, shorter hard shadows ---------- */
 
 @media (max-width: 600px) {
