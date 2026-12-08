@@ -33,9 +33,8 @@
                 flash('Account created. We sent a verification link to ' . $email . '.');
                 redirect('index.php');
             } catch (PDOException $e) {
-                // 1062 = MySQL duplicate-key (email unique constraint).
-                $mysqlCode = (int) ($e->errorInfo[1] ?? 0);
-                if ($mysqlCode === 1062 || $e->getCode() === '23000') {
+                // 23000 = SQLSTATE integrity constraint violation (duplicate key).
+                if ($e->getCode() === '23000') {
                     $error = 'That email address is already registered.';
                 } else {
                     error_log('Registration failed: ' . $e->getMessage());
