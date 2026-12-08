@@ -80,11 +80,7 @@ require __DIR__ . '/includes/header.php';
                 <p class="media-hint">Recommended 1500 × 500 pixels (3:1)</p>
             </div>
             <div class="setup-photo-row" data-avatar-preview>
-                <?php if (!empty($user['profile_picture'])): ?>
-                    <img class="avatar avatar-xl" src="<?= e(url($user['profile_picture'])) ?>" alt="<?= e($user['name']) ?>" data-avatar-img>
-                <?php else: ?>
-                    <span class="avatar avatar-xl avatar-fallback" data-avatar-img><?= e(initials($user['name'])) ?></span>
-                <?php endif; ?>
+                <?= avatar_html($user['profile_picture'] ?? null, $user['name'], 'avatar avatar-xl', 'data-avatar-img') ?>
                 <div>
                     <label class="media-pick media-pick-inline">
                         <?= icon('camera') ?><span>Add profile photo</span>

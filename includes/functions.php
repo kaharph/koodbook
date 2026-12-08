@@ -493,7 +493,19 @@ function initials(string $name): string {
     return $out ?: '?';
 }
 
-function avatar_html(?string $path, string $name, string $class = 'avatar'): string {
+/**
+ * Picture for an account without one. New accounts, and anyone who removes
+ * their photo, fall back to this instead of an empty circle.
+ */
+function default_avatar_url(): string
+{
+    return url('assets/default-avatar.svg');
+}
+
+/** Avatar markup: the uploaded picture, or the default one when there is none. */
+function avatar_html(?string $path, string $name, string $class = 'avatar', string $attributes = ''): string
+{
+    $extra = $attributes !== '' ? ' ' . $attributes : '';
     if ($path) {
         // Avatars are small: let the browser fetch a 160px variant instead of the
         // full upload, and defer off-screen ones. Profile headers use a larger slot.
@@ -501,9 +513,10 @@ function avatar_html(?string $path, string $name, string $class = 'avatar'): str
         $srcset = image_srcset($path);
         return '<img class="' . e($class) . '" src="' . e(url($path)) . '"'
             . ($srcset !== '' ? ' srcset="' . e($srcset) . '" sizes="' . $sizes . '"' : '')
-            . ' alt="' . e($name) . '" loading="lazy" decoding="async">';
+            . ' alt="' . e($name) . '"' . $extra . ' loading="lazy" decoding="async">';
     }
-    return '<span class="' . e($class) . ' avatar-fallback">' . e(initials($name)) . '</span>';
+    return '<img class="' . e($class) . ' avatar-default" src="' . e(default_avatar_url()) . '"'
+        . ' alt="' . e($name) . '"' . $extra . ' loading="lazy" decoding="async">';
 }
 
 /**

@@ -56,11 +56,7 @@ require __DIR__ . '/includes/header.php';
 
         <div class="profile-editor-photo">
             <div class="profile-editor-avatar" data-avatar-preview>
-                <?php if ($hasPhoto): ?>
-                    <img class="avatar avatar-xl" src="<?= e(url($user['profile_picture'])) ?>" alt="<?= e($user['name']) ?>" data-avatar-img>
-                <?php else: ?>
-                    <span class="avatar avatar-xl avatar-fallback" data-avatar-img><?= e(initials($user['name'])) ?></span>
-                <?php endif; ?>
+                <?= avatar_html($user['profile_picture'] ?? null, $user['name'], 'avatar avatar-xl', 'data-avatar-img') ?>
                 <label class="media-pick media-pick-round" title="Change profile photo">
                     <?= icon('camera') ?><span class="sr-only">Change profile photo</span>
                     <input class="upload-input" type="file" name="profile_picture" accept="image/jpeg,image/png,image/webp" data-avatar-input data-crop="circle">

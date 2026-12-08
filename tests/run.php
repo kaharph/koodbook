@@ -1440,6 +1440,14 @@ try {
         $pdo->prepare('DELETE FROM conversations WHERE id = ?')->execute([(int)$attached['conversation_id']]);
     }
 
+    $defaultAvatar = avatar_html(null, 'No Photo');
+    t_assert(str_contains($defaultAvatar, 'assets/default-avatar.svg') && str_contains($defaultAvatar, 'alt="No Photo"')
+        && is_file(__DIR__ . '/../assets/default-avatar.svg'),
+        'an account without a profile photo gets the default avatar image');
+    $removedPhoto = profile_media_changes(['remove_photo' => '1']);
+    t_assert(array_key_exists('profile_picture', $removedPhoto) && $removedPhoto['profile_picture'] === null,
+        'removing a profile photo clears it, so the default avatar comes back');
+
     if (function_exists('imagecreatetruecolor') && function_exists('imagewebp')) {
         $imageFixture = 'uploads/__regression_' . bin2hex(random_bytes(4)) . '.png';
         $imageAbsolute = upload_absolute_path($imageFixture);
@@ -1457,6 +1465,7 @@ try {
         $avatarHtml = avatar_html($imageFixture, 'Regression');
         t_assert(str_contains($avatarHtml, 'srcset=') && str_contains($avatarHtml, '-160.webp') && str_contains($avatarHtml, 'loading="lazy"'),
             'avatars offer the small variant instead of the full upload');
+
         $chatImageHtml = chat_image_tag(['url' => url('chat_attachment.php?id=1'), 'path' => $imageFixture], 'Photo');
         t_assert(str_contains($chatImageHtml, 'size=480') && str_contains($chatImageHtml, '480w'), 'chat photos offer sized WebP variants');
         t_assert(str_contains(responsive_image_tag($imageFixture, 'Eager', '100vw', true), 'fetchpriority="high"'),
