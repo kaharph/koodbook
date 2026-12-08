@@ -14,13 +14,15 @@ function e(?string $value): string {
 
 /**
  * Reject display names that use characters from Unicode blocks commonly abused
- * for spoofing (Mathematical Alphanumeric Symbols, Fullwidth, Enclosed, etc.).
- * Only letters, numbers, spaces, hyphens, apostrophes and periods are allowed.
+ * for spoofing (Cyrillic/Greek lookalikes, Mathematical Alphanumeric Symbols,
+ * Fullwidth, Enclosed, etc.). Only Latin-script letters, numbers, spaces,
+ * hyphens, apostrophes and periods are allowed.
  */
 function is_safe_display_name(string $name): bool {
-    // Allow ASCII letters, digits, space, hyphen, apostrophe, period.
-    // Also allow common Latin accented letters (U+00C0-U+024F) for real names.
-    return (bool) preg_match('/^[\p{L}\p{N} .\'-]+$/u', $name)
+    // Only Latin-script letters (including common accented variants), digits,
+    // space, hyphen, apostrophe and period are allowed. This excludes Cyrillic,
+    // Greek and other scripts whose glyphs can spoof Latin letters.
+    return (bool) preg_match('/^[\p{Latin}\p{N} .\'-]+$/u', $name)
         && ! preg_match('/[\x{1D400}-\x{1D7FF}\x{FF00}-\x{FFEF}\x{2460}-\x{24FF}\x{1F100}-\x{1F1FF}]/u', $name);
 }
 
