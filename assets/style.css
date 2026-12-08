@@ -811,6 +811,7 @@ a:focus-visible { outline: 2px solid var(--green-forest); outline-offset: 2px; b
 [data-active="question"] [data-icon-variant="question"],
 [data-active="snippet"] [data-icon-variant="snippet"],
 [data-active="project"] [data-icon-variant="project"],
+[data-active="poll"] [data-icon-variant="poll"],
 [data-active="public"] [data-icon-variant="public"],
 [data-active="followers"] [data-icon-variant="followers"],
 [data-active="private"] [data-icon-variant="private"] { display: inline-flex; }
