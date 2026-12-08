@@ -161,14 +161,12 @@
   border: 2px solid var(--brutal-ink);
   background-color: var(--brutal-card);
   color: var(--brutal-ink);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .top-search-submit {
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-ink);
   color: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .top-search input::placeholder,
@@ -197,7 +195,6 @@
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-card);
   color: var(--brutal-ink);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .search-field::placeholder {
@@ -224,7 +221,6 @@
   border: 2px solid var(--brutal-ink) !important;
   background: var(--brutal-card) !important;
   color: var(--brutal-ink) !important;
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] input[style]:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):focus,
@@ -265,7 +261,6 @@
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-yellow);
   color: var(--brutal-on-accent);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .theme-toggle:hover,
@@ -384,7 +379,7 @@
   color: var(--brutal-ink);
 }
 
-[data-theme="brutal"] .gif-item { border: 2px solid var(--brutal-ink); background: var(--brutal-card); box-shadow: var(--brutal-shadow-sm); }
+[data-theme="brutal"] .gif-item { border: 2px solid var(--brutal-ink); background: var(--brutal-card); }
 [data-theme="brutal"] .gif-item:hover,
 [data-theme="brutal"] .gif-item:focus-visible { border-color: var(--brutal-ink); background: var(--brutal-yellow); }
 [data-theme="brutal"] .gif-preview-thumb { border: 2px solid var(--brutal-ink); }
@@ -426,7 +421,6 @@
 [data-theme="brutal"] .conversation-menu[open] > summary {
   background: var(--brutal-yellow);
   color: var(--brutal-on-accent);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 /* The sidebar trigger sits on a possibly yellow active row, so its hover/open
@@ -436,7 +430,6 @@
 [data-theme="brutal"] .conversation-list-menu[open] > summary {
   background: var(--brutal-pink);
   color: var(--brutal-on-accent);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .conversation-list-panel {
@@ -510,7 +503,6 @@
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-yellow);
   color: var(--brutal-on-accent);
-  box-shadow: var(--brutal-shadow-sm);
   font-weight: 700;
 }
 
@@ -533,7 +525,6 @@
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-yellow);
   color: var(--brutal-on-accent);
-  box-shadow: var(--brutal-shadow-sm);
   font-weight: 700;
 }
 
@@ -560,7 +551,6 @@
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-yellow);
   color: var(--brutal-on-accent);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .to-top:hover,
@@ -792,7 +782,6 @@
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-card);
   color: var(--brutal-ink);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .composer-head textarea:focus,
@@ -851,7 +840,6 @@
 [data-theme="brutal"] .comment-bubble {
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .comment-menu-trigger,
@@ -912,7 +900,6 @@
 [data-theme="brutal"] .back-link:focus-visible {
   background: var(--brutal-yellow);
   color: var(--brutal-on-accent);
-  box-shadow: var(--brutal-shadow-sm);
   transform: translate(-1px, -1px);
   text-decoration: none;
 }
@@ -969,7 +956,6 @@
 
 [data-theme="brutal"] .message-bubble {
   border: 2px solid var(--brutal-ink);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .message-row.is-jump-target .message-bubble {
@@ -998,7 +984,6 @@
 [data-theme="brutal"] .message-media-stack .message-media {
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .message-media-stack .message-media img,
@@ -1360,7 +1345,6 @@
   border: 2px solid var(--brutal-ink);
   background: var(--brutal-card);
   color: var(--brutal-ink);
-  box-shadow: var(--brutal-shadow-sm);
 }
 
 [data-theme="brutal"] .confirm-input:focus,
