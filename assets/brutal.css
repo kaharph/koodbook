@@ -1069,6 +1069,12 @@
   color: var(--brutal-on-accent);
 }
 
+[data-theme="brutal"] .composer-toolbar-separator {
+  width: 2px;
+  background: var(--brutal-ink);
+}
+}
+
 [data-theme="brutal"] .message-icon-button:hover,
 [data-theme="brutal"] .message-icon-button:focus-within,
 [data-theme="brutal"] .gif-toggle:hover,
