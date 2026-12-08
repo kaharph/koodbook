@@ -1332,11 +1332,20 @@
 [data-theme="brutal"] .notification-item:hover,
 [data-theme="brutal"] .room-list-item:hover,
 [data-theme="brutal"] .admin-nav:hover,
-[data-theme="brutal"] .admin-thread:hover,
-[data-theme="brutal"] .side-card:hover {
+[data-theme="brutal"] .admin-thread:hover {
   background: var(--brutal-yellow);
   color: var(--brutal-on-accent);
   cursor: pointer;
+}
+
+/* Right-sidebar cards are informational, so their hover is cosmetic only. */
+[data-theme="brutal"] .side-card:hover {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+}
+[data-theme="brutal"] .side-card:hover h3,
+[data-theme="brutal"] .side-card:hover p {
+  color: var(--brutal-on-accent);
 }
 
 /* Input styling for surfaces missing it */
