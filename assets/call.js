@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
         render();
       }
       if (pc.connectionState === 'failed') {
-        hangUp('The call could not connect. A TURN relay may be needed on this network.');
+        hangUp('The call could not connect. A TURN relay may be needed on this network.', true);
       }
     });
 
@@ -468,6 +468,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   startButton.addEventListener('click', startCall);
+
+  // "Call back" on a call entry in the thread starts a fresh call to the same
+  // person. Delegated, because the entries are added after the page loads.
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('[data-call-back]') : null;
+    if (!target) return;
+    event.preventDefault();
+    startCall();
+  });
   if (acceptButton) acceptButton.addEventListener('click', acceptCall);
   if (declineButton) declineButton.addEventListener('click', declineCall);
   if (hangupButton) hangupButton.addEventListener('click', () => hangUp('', true));

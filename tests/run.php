@@ -1136,6 +1136,29 @@ try {
         try { validate_message_body(''); } catch (InvalidArgumentException $e) { $emptyBodyRejected = true; }
         t_assert($emptyBodyRejected && validate_message_body('', true) === '', 'an attachment alone is a valid message');
 
+        // A finished call leaves an entry in the thread: what happened, how long
+        // it lasted, and a button that starts a new call.
+        $callLog = record_call_log($pdo, $tempUserId, $otherUserId, ['media' => 'video', 'status' => 'answered', 'seconds' => 192]);
+        t_assert($callLog !== null
+            && message_snippet((string)$callLog['body']) === 'Video call · 3:12'
+            && call_log_data((string)$callLog['body'])['seconds'] === 192,
+            'a finished call is stored in the thread with its duration');
+        $callThread = t_request($baseUrl . '/messages.php?with=' . $otherUserId, [], $tmpCookie);
+        t_assert($callThread['status'] === 200
+            && str_contains($callThread['body'], 'class="call-log"')
+            && str_contains($callThread['body'], 'data-call-back')
+            && str_contains($callThread['body'], '3:12'),
+            'the call entry renders in the thread with a call-back button');
+        $callSpoofRejected = false;
+        try { validate_message_body(call_log_body(['status' => 'answered'])); } catch (InvalidArgumentException $e) { $callSpoofRejected = true; }
+        t_assert($callSpoofRejected, 'typing the call prefix cannot fake a call entry');
+        $missedText = call_log_text((array)call_log_data(call_log_body(['media' => 'audio', 'status' => 'missed'])), false);
+        $cancelledText = call_log_text((array)call_log_data(call_log_body(['status' => 'cancelled'])), true);
+        t_assert(call_log_data('hello') === null && $missedText[0] === 'Missed voice call'
+            && $cancelledText[0] === 'Cancelled video call' && call_duration_text(3723) === '1:02:03',
+            'a call entry reads differently for the caller and the person who was called');
+        if ($callLog) $pdo->prepare('DELETE FROM messages WHERE id = ?')->execute([(int)$callLog['id']]);
+
         $reply = send_direct_message($pdo, $tempUserId, $otherUserId, 'Quoted answer', null, (int)$attached['id']);
         t_assert(($reply['reply']['id'] ?? 0) === (int)$attached['id'] && ($reply['reply']['snippet'] ?? '') === 'Attachment',
             'a reply quotes the message it answers');

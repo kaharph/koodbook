@@ -3539,9 +3539,127 @@ function delete_message(PDO $pdo, int $messageId, int $userId): bool
 /** One-line text for a quote or preview; an attachment stands in for an empty body. */
 function message_snippet(string $body, string $attachmentPath = '', int $length = 80): string
 {
+    $call = call_log_data($body);
+    if ($call !== null) return call_log_snippet($call);
     $snippet = trim($body);
     if ($snippet === '' && $attachmentPath !== '') return 'Attachment';
     return mb_strimwidth($snippet, 0, $length, '…');
+}
+
+/* ---------- call entries in a chat thread ---------- */
+
+/**
+ * A finished call is stored as a message whose body is this prefix plus a
+ * small JSON record. Nobody types the prefix: validate_message_body() rejects
+ * it, so only record_call_log() can create one.
+ */
+const CALL_LOG_PREFIX = '[[koodbook-call]]';
+const CALL_LOG_STATUSES = ['answered', 'declined', 'cancelled', 'missed', 'failed'];
+
+/** Body for a call entry: media, how it ended, and how long it lasted. */
+function call_log_body(array $call): string
+{
+    $status = (string)($call['status'] ?? 'missed');
+    return CALL_LOG_PREFIX . json_encode([
+        'media' => ($call['media'] ?? '') === 'audio' ? 'audio' : 'video',
+        'status' => in_array($status, CALL_LOG_STATUSES, true) ? $status : 'missed',
+        'seconds' => max(0, min(86400, (int)($call['seconds'] ?? 0))),
+    ], JSON_UNESCAPED_SLASHES);
+}
+
+/** The call record inside a message body, or null when it is ordinary text. */
+function call_log_data(string $body): ?array
+{
+    $body = trim($body);
+    if (!str_starts_with($body, CALL_LOG_PREFIX)) return null;
+    $data = json_decode(substr($body, strlen(CALL_LOG_PREFIX)), true);
+    if (!is_array($data)) return null;
+    $status = (string)($data['status'] ?? '');
+    if (!in_array($status, CALL_LOG_STATUSES, true)) return null;
+    return [
+        'media' => ($data['media'] ?? '') === 'audio' ? 'audio' : 'video',
+        'status' => $status,
+        'seconds' => max(0, min(86400, (int)($data['seconds'] ?? 0))),
+    ];
+}
+
+/** 0:07, 3:12, 1:02:03 — the length of a connected call. */
+function call_duration_text(int $seconds): string
+{
+    $seconds = max(0, $seconds);
+    $hours = intdiv($seconds, 3600);
+    $minutes = intdiv($seconds % 3600, 60);
+    $rest = $seconds % 60;
+    return $hours > 0
+        ? sprintf('%d:%02d:%02d', $hours, $minutes, $rest)
+        : sprintf('%d:%02d', $minutes, $rest);
+}
+
+/**
+ * Heading and detail line for one call entry. The caller and the person who
+ * was called read the same call differently: "No answer" for one is a missed
+ * call for the other.
+ */
+function call_log_text(array $call, bool $mine): array
+{
+    $noun = ($call['media'] ?? 'video') === 'audio' ? 'Voice call' : 'Video call';
+    $lower = strtolower($noun);
+    switch ((string)($call['status'] ?? 'missed')) {
+        case 'answered':
+            return [$noun, call_duration_text((int)($call['seconds'] ?? 0))];
+        case 'declined':
+            return $mine ? ['Call declined', ''] : ['Declined ' . $lower, 'You declined this call'];
+        case 'cancelled':
+            return $mine ? ['Cancelled ' . $lower, 'You hung up before an answer'] : ['Missed ' . $lower, 'You did not answer'];
+        case 'failed':
+            return [$noun, 'Did not connect'];
+        default:
+            return $mine ? ['No answer', ''] : ['Missed ' . $lower, 'You did not answer'];
+    }
+}
+
+/** One-line inbox preview; the viewer is unknown, so it stays neutral. */
+function call_log_snippet(array $call): string
+{
+    $noun = ($call['media'] ?? 'video') === 'audio' ? 'Voice call' : 'Video call';
+    return (string)($call['status'] ?? '') === 'answered'
+        ? $noun . ' · ' . call_duration_text((int)($call['seconds'] ?? 0))
+        : 'Missed ' . strtolower($noun);
+}
+
+/** The call entry in the thread: what happened, how long, and a call-back button. */
+function call_log_html(array $call, bool $mine): string
+{
+    [$title, $detail] = call_log_text($call, $mine);
+    $icon = ($call['media'] ?? 'video') === 'audio' ? 'mic' : 'video';
+    return '<span class="call-log" data-call-log="' . e((string)$call['status']) . '">'
+        . '<span class="call-log-icon">' . icon($icon) . '</span>'
+        . '<span class="call-log-text"><strong>' . e($title) . '</strong>'
+        . ($detail !== '' ? '<small>' . e($detail) . '</small>' : '')
+        . '</span>'
+        . '<button class="call-log-back" type="button" data-call-back aria-label="Call back">'
+        . icon($icon) . '<span>Call back</span></button>'
+        . '</span>';
+}
+
+/**
+ * Store a finished call as a message in the conversation of the two people it
+ * connected. Failures are swallowed: a call must never break because its chat
+ * entry could not be written.
+ */
+function record_call_log(PDO $pdo, int $callerId, int $calleeId, array $call): ?array
+{
+    if ($callerId <= 0 || $calleeId <= 0 || $callerId === $calleeId) return null;
+    if (find_direct_conversation($pdo, $callerId, $calleeId) === null) return null;
+    try {
+        $conversationId = get_or_create_direct_conversation($pdo, $callerId, $calleeId);
+        if ($conversationId === null) return null;
+        $message = store_chat_message($pdo, $conversationId, $callerId, null, null, call_log_body($call), []);
+        $message['recipient_id'] = $calleeId;
+        return $message;
+    } catch (Throwable $e) {
+        return null;
+    }
 }
 
 /**
@@ -3815,6 +3933,11 @@ function validate_message_body(string $body, bool $hasAttachment = false): strin
     $body = trim($body);
     if (mb_strlen($body) > 2000 || ($body === '' && !$hasAttachment)) {
         throw new InvalidArgumentException('Messages must be between 1 and 2000 characters.');
+    }
+    // Call entries are written by record_call_log(); typing the prefix would
+    // let anyone fake a call history.
+    if (str_starts_with($body, CALL_LOG_PREFIX)) {
+        throw new InvalidArgumentException('That message could not be sent.');
     }
     return $body;
 }

@@ -122,7 +122,7 @@ function ws_db(callable $work): mixed {
         return $work($pdo);
     } catch (PDOException $e) {
         // MySQL can drop an idle connection; reconnect once.
-        $pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', DB_USER, DB_PASS, [
+        $pdo = new PDO('mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';dbname=' . DB_NAME . ';charset=utf8mb4', DB_USER, DB_PASS, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
@@ -173,7 +173,7 @@ function ws_close(array &$clients, int $clientId): void {
 
 /* ---------- protocol ---------- */
 
-function ws_handle(array &$clients, int $clientId, string $payload): void {
+function ws_handle(array &$clients, int $clientId, string $payload, array &$calls): void {
     $data = json_decode($payload, true);
     if (!is_array($data)) return;
     $type = (string)($data['type'] ?? '');
@@ -381,6 +381,36 @@ function ws_handle(array &$clients, int $clientId, string $payload): void {
         if ($action === 'invite' || $action === 'accept') {
             $outgoing['media'] = ($data['media'] ?? '') === 'audio' ? 'audio' : 'video';
             $outgoing['sdp'] = is_string($data['sdp'] ?? null) ? substr($data['sdp'], 0, 40000) : '';
+            // Remember the call so its outcome can be written into the chat
+            // when it finishes. The entry is created on invite and removed by
+            // the first decline/end, so both sides cannot log the same call.
+            if ($action === 'invite') {
+                $calls[$callId] = [
+                    'caller' => $userId,
+                    'callee' => $to,
+                    'media' => $outgoing['media'],
+                    'started_at' => microtime(true),
+                    'answered_at' => 0.0,
+                ];
+                foreach ($calls as $trackedId => $tracked) {
+                    if (microtime(true) - (float)$tracked['started_at'] > 7200) unset($calls[$trackedId]);
+                }
+            } elseif ($action === 'accept' && isset($calls[$callId]) && (float)$calls[$callId]['answered_at'] === 0.0) {
+                $calls[$callId]['answered_at'] = microtime(true);
+            }
+        } elseif (($action === 'decline' || $action === 'end') && isset($calls[$callId])) {
+            $tracked = $calls[$callId];
+            unset($calls[$callId]);
+            $endedAt = microtime(true);
+            if ($tracked['answered_at'] > 0) {
+                $status = 'answered';
+            } elseif ($action === 'decline') {
+                $status = 'declined';
+            } else {
+                // The caller hung up while it was still ringing.
+                $status = (int)$tracked['caller'] === $userId ? 'cancelled' : 'missed';
+            }
+            ws_record_call($clients, $tracked, $status, $endedAt);
         }
         if ($action === 'signal') {
             $candidate = is_array($data['payload'] ?? null) ? $data['payload'] : [];
@@ -427,6 +457,35 @@ function ws_handle(array &$clients, int $clientId, string $payload): void {
     }
 }
 
+/**
+ * Write a finished call into the chat of both participants and deliver the new
+ * message to whichever of them is connected right now.
+ */
+function ws_record_call(array &$clients, array $call, string $status, float $endedAt): void
+{
+    $seconds = $status === 'answered' && (float)$call['answered_at'] > 0
+        ? (int)round($endedAt - (float)$call['answered_at'])
+        : 0;
+    $message = ws_db(function (PDO $pdo) use ($call, $status, $seconds) {
+        return record_call_log($pdo, (int)$call['caller'], (int)$call['callee'], [
+            'media' => (string)$call['media'],
+            'status' => $status,
+            'seconds' => $seconds,
+        ]);
+    });
+    if (!$message) {
+        ws_log("call {$call['caller']}→{$call['callee']} {$status}: chat entry not written");
+        return;
+    }
+    $outgoing = ['type' => 'message', 'message' => $message, 'client_id' => null];
+    foreach ($clients as $otherId => $other) {
+        if (in_array((int)($other['user_id'] ?? 0), [(int)$call['caller'], (int)$call['callee']], true)) {
+            ws_send($clients, $otherId, $outgoing);
+        }
+    }
+    ws_log("call {$call['caller']}→{$call['callee']} {$status} ({$seconds}s) logged as message {$message['id']}");
+}
+
 /* ---------- main loop ---------- */
 
 $server = @stream_socket_server("tcp://{$host}:{$port}", $errno, $errstr);
@@ -438,6 +497,8 @@ stream_set_blocking($server, false);
 ws_log("Koodbook WebSocket server listening on ws://{$host}:{$port}");
 
 $clients = [];
+// Live calls by call_id, so an accepted call can report its duration.
+$calls = [];
 $lastSweep = time();
 
 while (true) {
@@ -516,7 +577,7 @@ while (true) {
                 break;
             }
             try {
-                ws_handle($clients, $clientId, $frame['payload']);
+                ws_handle($clients, $clientId, $frame['payload'], $calls);
             } catch (Throwable $e) {
                 ws_log('handler error: ' . $e->getMessage());
             }

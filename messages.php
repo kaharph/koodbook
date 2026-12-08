@@ -323,13 +323,14 @@ require __DIR__ . '/includes/header.php';
                 <?php endif; ?>
                 <?php foreach ($thread as $message): $message = message_payload($message, $reactions, $extraAttachments[(int)$message['id']] ?? []); ?>
                     <?php $mine = (int)$message['sender_id'] === $userId; ?>
-                    <?php $actionsHtml = message_actions_html($message, $userId, $group ? ['group' => (int)$group['id']] : ['with' => (int)$peer['id']]); ?>
+                    <?php $callLog = call_log_data((string)$message['body']); ?>
+                    <?php $actionsHtml = $callLog ? '' : message_actions_html($message, $userId, $group ? ['group' => (int)$group['id']] : ['with' => (int)$peer['id']]); ?>
                     <?php $hasMediaStack = str_contains((string)$message['attachment_html'], 'message-media-stack'); ?>
                     <div class="message-row <?= $mine ? 'from-me' : 'from-peer' ?>" data-message-id="<?= (int)$message['id'] ?>">
                         <?php if ($group && !$mine): ?>
                             <a class="message-sender" href="<?= e(url('profile.php?id=' . (int)$message['sender_id'])) ?>"><?= user_name($message['sender_name'], $message['sender_role'] ?? null) ?></a>
                         <?php endif; ?>
-                        <div class="message-bubble"><?php if ($message['deleted']): ?><em class="message-deleted">This message was deleted</em><?php else: ?><?= message_reply_html($message, $mine) ?><?php if (trim((string)$message['body']) !== ''): ?><?= e($message['body']) ?><?php endif; ?><?= $message['attachment_html'] ?><?= $actionsHtml ?><?php endif; ?></div>
+                        <div class="message-bubble"><?php if ($message['deleted']): ?><em class="message-deleted">This message was deleted</em><?php else: ?><?= message_reply_html($message, $mine) ?><?php if ($callLog): ?><?= call_log_html($callLog, $mine) ?><?php elseif (trim((string)$message['body']) !== ''): ?><?= e($message['body']) ?><?php endif; ?><?= $message['attachment_html'] ?><?= $actionsHtml ?><?php endif; ?></div>
                         <?= message_reactions_html($message) ?>
                         <div class="message-meta">
                             <?= e(date('H:i', strtotime((string)$message['created_at']))) ?>

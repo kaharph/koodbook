@@ -2241,6 +2241,18 @@ summary:focus-visible,
 .message-status[data-state="error"] { color: #9b2c2c; }
 /* 1:1 video calls (signaling over the chat socket, media peer-to-peer) */
 .message-call { width: 38px; height: 38px; }
+
+/* Call entries in a chat thread: what happened, how long, and the way back. */
+.call-log { display: inline-flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.call-log-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); flex: 0 0 auto; }
+.from-peer .call-log-icon { background: var(--border-light); }
+.call-log-text { display: flex; flex-direction: column; line-height: 1.25; }
+.call-log-text strong { font-size: 13.5px; font-weight: 600; }
+.call-log-text small { font-size: 12px; opacity: 0.8; }
+.call-log-back { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.call-log-back:hover { background: rgba(255, 255, 255, 0.16); }
+.from-peer .call-log-back:hover { background: var(--border-light); }
+.call-log-back svg { width: 13px; height: 13px; }
 .call-overlay { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(14, 24, 19, 0.72); }
 .call-overlay[hidden] { display: none; }
 .call-card { display: flex; flex-direction: column; width: min(720px, 100%); background: var(--charcoal); color: #fff; border-radius: var(--radius-lg); overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }

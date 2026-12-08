@@ -377,6 +377,81 @@ document.addEventListener('DOMContentLoaded', () => {
     replyPollTimer = null;
   }
 
+  // A finished call is stored as a message whose body is this prefix plus a
+  // small JSON record; the socket server writes it when the call ends.
+  const CALL_PREFIX = '[[koodbook-call]]';
+  const CALL_ICONS = {
+    video: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5z"/></svg>',
+    audio: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/><path d="M8.5 21.5h7"/></svg>',
+  };
+
+  function parseCallLog(body) {
+    if (typeof body !== 'string' || body.indexOf(CALL_PREFIX) !== 0) return null;
+    let data;
+    try {
+      data = JSON.parse(body.slice(CALL_PREFIX.length));
+    } catch {
+      return null;
+    }
+    if (!data || !data.status) return null;
+    return {
+      media: data.media === 'audio' ? 'audio' : 'video',
+      status: String(data.status),
+      seconds: Math.max(0, Math.floor(Number(data.seconds) || 0)),
+    };
+  }
+
+  function callDuration(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const rest = total % 60;
+    const pad = (value) => String(value).padStart(2, '0');
+    return hours > 0 ? hours + ':' + pad(minutes) + ':' + pad(rest) : minutes + ':' + pad(rest);
+  }
+
+  // The caller and the person who was called read the same record differently.
+  function callText(call, mine) {
+    const noun = call.media === 'audio' ? 'Voice call' : 'Video call';
+    const lower = noun.toLowerCase();
+    switch (call.status) {
+      case 'answered': return [noun, callDuration(call.seconds)];
+      case 'declined': return mine ? ['Call declined', ''] : ['Declined ' + lower, 'You declined this call'];
+      case 'cancelled': return mine ? ['Cancelled ' + lower, 'You hung up before an answer'] : ['Missed ' + lower, 'You did not answer'];
+      case 'failed': return [noun, 'Did not connect'];
+      default: return mine ? ['No answer', ''] : ['Missed ' + lower, 'You did not answer'];
+    }
+  }
+
+  function makeCallLog(call, mine) {
+    const [title, detail] = callText(call, mine);
+    const iconMarkup = CALL_ICONS[call.media] || CALL_ICONS.video;
+    const wrap = document.createElement('span');
+    wrap.className = 'call-log';
+    wrap.dataset.callLog = call.status;
+    const iconBox = document.createElement('span');
+    iconBox.className = 'call-log-icon';
+    iconBox.innerHTML = iconMarkup;
+    const text = document.createElement('span');
+    text.className = 'call-log-text';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    text.appendChild(strong);
+    if (detail) {
+      const small = document.createElement('small');
+      small.textContent = detail;
+      text.appendChild(small);
+    }
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'call-log-back';
+    back.dataset.callBack = '';
+    back.setAttribute('aria-label', 'Call back');
+    back.innerHTML = iconMarkup + '<span>Call back</span>';
+    wrap.append(iconBox, text, back);
+    return wrap;
+  }
+
   function makeRow(message) {
     const mine = Number(message.sender_id) === Number(config.userId);
     const row = document.createElement('div');
@@ -384,6 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
     row.dataset.messageId = message.id;
     const bubble = document.createElement('div');
     bubble.className = 'message-bubble';
+    const call = message.deleted ? null : parseCallLog(message.body);
     if (message.deleted) {
       const gone = document.createElement('em');
       gone.className = 'message-deleted';
@@ -391,7 +467,8 @@ document.addEventListener('DOMContentLoaded', () => {
       bubble.appendChild(gone);
     } else {
       if (message.reply) bubble.appendChild(makeReplyQuote(message.reply, mine));
-      if (message.body) bubble.appendChild(document.createTextNode(message.body));
+      if (call) bubble.appendChild(makeCallLog(call, mine));
+      else if (message.body) bubble.appendChild(document.createTextNode(message.body));
       if (message.attachment_html) {
         const attachment = document.createElement('div');
         attachment.className = 'message-attachment';
@@ -402,7 +479,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const meta = document.createElement('div');
     meta.className = 'message-meta';
     meta.textContent = formatTime(message.created_at);
-    const actions = makeActions(message);
+    const actions = call ? null : makeActions(message);
     if (actions) bubble.appendChild(actions);
     row.append(bubble);
     const chips = reactions.chips(message.reactions);
