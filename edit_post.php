@@ -134,11 +134,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Replace poll options when editing a poll, but only while no votes
         // exist, so existing votes are not orphaned.
+        $pollOptionsLocked = false;
         if ($postType === 'poll' && count($pollOptions) >= 2) {
             $vcStmt = $pdo->prepare('SELECT COUNT(*) FROM poll_votes WHERE post_id = ?');
             $vcStmt->execute([$id]);
             $hasVotes = (int)$vcStmt->fetchColumn() > 0;
-            if (!$hasVotes) {
+            if ($hasVotes) {
+                // Detect whether the user actually tried to change the options.
+                $storedStmt = $pdo->prepare('SELECT option_text FROM poll_options WHERE post_id = ? ORDER BY position ASC, id ASC');
+                $storedStmt->execute([$id]);
+                $storedOptions = $storedStmt->fetchAll(PDO::FETCH_COLUMN);
+                if (array_values($storedOptions) !== $pollOptions) {
+                    $pollOptionsLocked = true;
+                }
+            } else {
                 $pdo->prepare('DELETE FROM poll_options WHERE post_id = ?')->execute([$id]);
                 $optionStmt = $pdo->prepare('INSERT INTO poll_options (post_id, option_text, position) VALUES (?, ?, ?)');
                 foreach ($pollOptions as $position => $pollOption) {
@@ -147,7 +156,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        flash('Post updated.');
+        if ($pollOptionsLocked) {
+            flash('Post updated, but poll options cannot be changed after voting, so the original options were kept.', 'error');
+        } else {
+            flash('Post updated.');
+        }
         redirect('post.php?id=' . $id);
     } catch (RuntimeException $e) {
         flash($e->getMessage(), 'error');
