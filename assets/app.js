@@ -468,6 +468,16 @@ document.addEventListener('DOMContentLoaded', () => {
     composerType.addEventListener('change', applyComposerType);
     applyComposerType();
 
+    // Dedicated poll button (Twitter-style): one click switches the composer
+    // into poll mode, revealing the poll fields.
+    const pollToggle = composer.querySelector('[data-poll-toggle]');
+    if (pollToggle) {
+      pollToggle.addEventListener('click', () => {
+        composerType.value = 'poll';
+        composerType.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+
     // maxlength silently clips typing and pastes, so show how much room each
     // composer field has left. The limits come from the fields' own attributes.
     const limitCounters = [];

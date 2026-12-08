@@ -71,6 +71,7 @@ $composerVisibilities = [
                 </div>
                 <?= emoji_picker() ?>
                 <?= gif_picker() ?>
+                <button class="composer-icon" type="button" data-poll-toggle title="Add a poll" aria-label="Add a poll"><?= icon('poll') ?></button>
                 <span class="composer-toolbar-separator" aria-hidden="true"></span>
                 <div class="composer-visibility" data-composer-visibility data-active="public">
                     <input type="hidden" name="visibility" value="public">
