@@ -195,8 +195,7 @@ require __DIR__ . '/includes/header.php';
         <?php endif; ?>
         <?php foreach ($conversations as $conversation): ?>
             <?php $isGroupConversation = ($conversation['kind'] ?? 'direct') === 'group'; ?>
-            <?php $preview = trim((string)$conversation['last_body']);
-            if ($preview === '' && !empty($conversation['last_attachment'])) $preview = 'Attachment';
+            <?php $preview = message_preview_text((string)$conversation['last_body'], !empty($conversation['last_attachment']));
             if ($preview === '' && $isGroupConversation) $preview = $conversation['last_at'] ? 'Message deleted' : 'Group created';
             $isActive = $isGroupConversation
                 ? ($group && (int)$group['id'] === (int)$conversation['id'])

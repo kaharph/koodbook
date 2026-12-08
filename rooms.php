@@ -64,9 +64,11 @@ require __DIR__ . '/includes/header.php';
 
     <?php foreach ($rooms as $room): ?>
         <?php
-        $preview = trim((string)$room['last_body']);
+        $preview = message_preview_text((string)$room['last_body'], !empty($room['last_attachment']));
         if ($preview === '') {
-            $preview = !empty($room['last_attachment']) ? 'Sent a photo or file' : 'No messages yet';
+            $preview = 'No messages yet';
+        } elseif ($preview === 'Attachment') {
+            $preview = 'Sent a photo or file';
         }
         $preview = mb_strimwidth($preview, 0, 90, '…');
         ?>

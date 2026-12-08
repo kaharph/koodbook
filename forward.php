@@ -56,7 +56,7 @@ require __DIR__ . '/includes/header.php';
                         <?= avatar_html($conversation['peer_picture'], $conversation['peer_name'], 'avatar avatar-small') ?>
                         <span class="forward-option-body">
                             <strong><?= e($conversation['peer_name']) ?></strong>
-                            <small><?= e(mb_strimwidth(trim((string)$conversation['last_body']) ?: 'No messages yet', 0, 60, '…')) ?></small>
+                            <small><?= e(mb_strimwidth(message_preview_text((string)$conversation['last_body']) ?: 'No messages yet', 0, 60, '…')) ?></small>
                         </span>
                     </label>
                 <?php endforeach; ?>

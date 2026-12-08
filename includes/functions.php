@@ -2407,6 +2407,25 @@ function message_gif_url(string $body): ?string
     return comment_gif_url($body);
 }
 
+/**
+ * A short inbox/room preview for a chat message body: GIF-only messages read
+ * as "GIF" instead of showing the raw GIPHY URL.
+ */
+function message_preview_text(string $body, bool $hasAttachment = false): string
+{
+    $body = trim($body);
+    if ($body === '') {
+        return $hasAttachment ? 'Attachment' : '';
+    }
+    $gif = message_gif_url($body);
+    if ($gif !== null) {
+        $text = trim(comment_text_without_gif($body));
+        if ($text === '') return 'GIF';
+        return $text;
+    }
+    return $body;
+}
+
 /** A chat bubble's text and GIF: the URL line renders as an image, not text. */
 function message_body_html(string $body): string
 {
