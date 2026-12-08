@@ -2689,12 +2689,109 @@ function code_language_class(?string $language): string {
     return $aliases[$slug] ?? ($slug !== '' ? $slug : 'plaintext');
 }
 
+/* ---------- Polls ---------- */
+
+/** Where a poll's vote form sends the reader back to. */
+function poll_return_path(int $postId, bool $changing = false): string {
+    return 'post.php?id=' . $postId . ($changing ? '&change_poll=1' : '');
+}
+
+/** True once a poll's optional end date has passed. */
+function poll_closed(?string $endsAt): bool {
+    if ($endsAt === null || $endsAt === '') return false;
+    $time = strtotime($endsAt);
+    return $time !== false && $time < time();
+}
+
+/** One poll's options with their counts, the total and the viewer's choice. */
+function poll_state(PDO $pdo, int $postId, ?array $viewer): array {
+    $stmt = $pdo->prepare('SELECT o.id, o.option_text, o.position,
+            (SELECT COUNT(*) FROM poll_votes v WHERE v.option_id = o.id) AS vote_count
+        FROM poll_options o WHERE o.post_id = ? ORDER BY o.position ASC, o.id ASC');
+    $stmt->execute([$postId]);
+    $options = $stmt->fetchAll();
+    $total = 0;
+    foreach ($options as $option) $total += (int)$option['vote_count'];
+    $mine = 0;
+    if ($viewer) {
+        $mineStmt = $pdo->prepare('SELECT option_id FROM poll_votes WHERE post_id = ? AND user_id = ?');
+        $mineStmt->execute([$postId, (int)$viewer['id']]);
+        $mine = (int)($mineStmt->fetchColumn() ?: 0);
+    }
+    return ['options' => $options, 'total' => $total, 'mine' => $mine];
+}
+
+/**
+ * The poll under a post. Before voting the options are submit buttons; after
+ * voting, or once the poll has closed, the counts and bars replace them, with
+ * a way back to the options while the poll is still open.
+ */
+function render_poll_html(array $post, ?array $viewer, bool $changing = false): void {
+    global $pdo;
+    if (!($pdo instanceof PDO)) return;
+    $postId = (int)$post['id'];
+    $state = poll_state($pdo, $postId, $viewer);
+    if (count($state['options']) < 2) return;
+    $closed = poll_closed($post['poll_ends_at'] ?? null);
+    $voted = $state['mine'] > 0;
+    $showOptions = !$closed && $viewer && (!$voted || $changing);
+    $endsAt = !empty($post['poll_ends_at']) ? strtotime((string)$post['poll_ends_at']) : false;
+    ?>
+    <div class="poll" id="poll-<?= $postId ?>">
+        <div class="poll-head">
+            <span class="poll-badge"><?= icon('poll') ?> Poll</span>
+            <span class="poll-meta"><?= (int)$state['total'] ?> vote<?= $state['total'] === 1 ? '' : 's' ?><?php if ($closed): ?> · <strong>Closed</strong><?php elseif ($endsAt): ?> · closes <?= e(date('j M Y', $endsAt)) ?><?php endif; ?></span>
+        </div>
+        <?php if ($showOptions): ?>
+            <form class="poll-options" action="<?= e(url('poll_vote.php')) ?>" method="post">
+                <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                <input type="hidden" name="post_id" value="<?= $postId ?>">
+                <input type="hidden" name="return_to" value="<?= e(poll_return_path($postId)) ?>">
+                <?php foreach ($state['options'] as $option): ?>
+                    <button class="poll-option<?= (int)$option['id'] === $state['mine'] ? ' is-mine' : '' ?>" type="submit" name="option_id" value="<?= (int)$option['id'] ?>">
+                        <span class="poll-option-text"><?= e($option['option_text']) ?></span>
+                        <?php if ((int)$option['id'] === $state['mine']): ?><span class="poll-option-tag">Your vote</span><?php endif; ?>
+                    </button>
+                <?php endforeach; ?>
+            </form>
+            <?php if ($changing): ?><a class="more-link poll-cancel" href="<?= e(poll_return_path($postId)) ?>">Cancel change</a><?php endif; ?>
+        <?php else: ?>
+            <ul class="poll-results">
+                <?php foreach ($state['options'] as $option):
+                    $count = (int)$option['vote_count'];
+                    $share = $state['total'] > 0 ? (int)round($count * 100 / $state['total']) : 0;
+                    ?>
+                    <li class="poll-result<?= (int)$option['id'] === $state['mine'] ? ' is-mine' : '' ?>">
+                        <span class="poll-result-bar" style="width: <?= $share ?>%"></span>
+                        <span class="poll-result-line">
+                            <span class="poll-result-text"><?= e($option['option_text']) ?><?php if ((int)$option['id'] === $state['mine']): ?> <span class="poll-result-tag">Your vote</span><?php endif; ?></span>
+                            <span class="poll-result-count"><?= $count ?> · <?= $share ?>%</span>
+                        </span>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+            <div class="poll-foot">
+                <?php if ($closed): ?>
+                    <span>Poll closed<?= $voted ? '' : ' before you voted' ?>.</span>
+                <?php elseif (!$viewer): ?>
+                    <a class="more-link" href="<?= e(url('login.php')) ?>">Log in to vote</a>
+                <?php elseif ($voted): ?>
+                    <a class="more-link" href="<?= e(poll_return_path($postId, true)) ?>">Change vote</a>
+                <?php else: ?>
+                    <span>Pick an option to vote.</span>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+    </div>
+    <?php
+}
+
 /** Render a post card for feeds/listings. Expects full row incl. tags. */
 function render_post_card(array $post, ?array $viewer, array $opts = []): void {
     $type = $post['post_type'] ?? 'discussion';
-    $typeLabels = ['discussion' => 'Discussion', 'question' => 'Question', 'snippet' => 'Code Snippet', 'project' => 'Project'];
-    $typeClass = ['discussion' => 'type-discussion', 'question' => 'type-question', 'snippet' => 'type-snippet', 'project' => 'type-project'];
-    $typeIcons = ['discussion' => 'comment', 'question' => 'question', 'snippet' => 'code', 'project' => 'project'];
+    $typeLabels = ['discussion' => 'Discussion', 'question' => 'Question', 'snippet' => 'Code Snippet', 'project' => 'Project', 'poll' => 'Poll'];
+    $typeClass = ['discussion' => 'type-discussion', 'question' => 'type-question', 'snippet' => 'type-snippet', 'project' => 'type-project', 'poll' => 'type-poll'];
+    $typeIcons = ['discussion' => 'comment', 'question' => 'question', 'snippet' => 'code', 'project' => 'project', 'poll' => 'poll'];
     $typeLabel = $typeLabels[$type] ?? $type;
     $mine = $viewer && (int)$viewer['id'] === (int)$post['user_id'];
     $highlight = trim((string)($opts['highlight'] ?? ''));
@@ -2732,6 +2829,7 @@ function render_post_card(array $post, ?array $viewer, array $opts = []): void {
         <?php endif; ?>
         <div class="post-content"><?= render_markdown_excerpt($post['content'], $excerptLimit) ?></div>
         <?php if ($excerptTruncated): ?><a class="more-link" href="<?= e(url('post.php?id=' . (int)$post['id'])) ?>">Read more</a><?php endif; ?>
+        <?php if ($type === 'poll'): ?><?php render_poll_html($post, $viewer); ?><?php endif; ?>
         <?php if ($type === 'snippet' && !empty($post['code_content'])): ?>
             <div class="code-block" data-code>
                 <div class="code-block-head"><span><?= e($post['programming_language'] ?: 'Code') ?></span><button type="button" class="copy-btn" data-copy>Copy</button></div>
@@ -2811,7 +2909,7 @@ function suggested_feed_posts(PDO $pdo, ?array $viewer, int $limit = 8, array $e
     }
     $viewerId = $viewer ? (int)$viewer['id'] : 0;
 
-    $sql = "SELECT p.id, p.user_id, p.category_id, p.post_type, p.title, p.content, p.programming_language, p.code_content, p.repository_url, p.demo_url, p.accepted_answer_id, p.image, p.visibility, p.is_pinned, p.created_at,
+    $sql = "SELECT p.id, p.user_id, p.category_id, p.post_type, p.poll_ends_at, p.title, p.content, p.programming_language, p.code_content, p.repository_url, p.demo_url, p.accepted_answer_id, p.image, p.visibility, p.is_pinned, p.created_at,
            u.name AS author_name, u.profile_picture AS author_picture, u.headline AS author_headline, u.role AS author_role,
            c.category_name,
            (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS like_count,
@@ -5090,6 +5188,7 @@ function icon(string $name, string $class = ''): string {
         'question' => '<circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.6 2.2c-.9.8-1.9 1.2-1.9 2.6"/><circle cx="12" cy="17.2" r=".4"/>',
         'code' => '<path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/>',
         'project' => '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 9h18"/>',
+        'poll' => '<path d="M5 20v-7"/><path d="M12 20V4"/><path d="M19 20v-4"/>',
         'users' => '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M15.5 15.4c2.9.3 5.3 1.9 6 4.6"/>',
         'bookmark' => '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
         'bell' => '<path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 19a2 2 0 0 0 4 0"/>',

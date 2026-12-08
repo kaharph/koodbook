@@ -3,8 +3,8 @@
 -- Database: socialhub   Engine: InnoDB   Charset: utf8mb4
 -- =====================================================================
 
-CREATE DATABASE IF NOT EXISTS socialhub CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE socialhub;
+-- CREATE DATABASE IF NOT EXISTS socialhub CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- USE socialhub;
 
 -- =====================================================================
 -- Core tables
@@ -49,13 +49,14 @@ CREATE TABLE posts (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT UNSIGNED NOT NULL,
   category_id BIGINT UNSIGNED NULL,
-  post_type ENUM('discussion','question','snippet','project') NOT NULL DEFAULT 'discussion',
+  post_type ENUM('discussion','question','snippet','project','poll') NOT NULL DEFAULT 'discussion',
   title VARCHAR(160) NULL,
   content TEXT NOT NULL,
   programming_language VARCHAR(50) NULL,
   code_content MEDIUMTEXT NULL,
   repository_url VARCHAR(255) NULL,
   demo_url VARCHAR(255) NULL,
+  poll_ends_at DATETIME NULL,
   accepted_answer_id BIGINT UNSIGNED NULL,
   image VARCHAR(255) NULL,
   visibility ENUM('public','followers','private') NOT NULL DEFAULT 'public',
@@ -80,6 +81,31 @@ CREATE TABLE post_images (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_post_images_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
   INDEX idx_post_images_post (post_id, position)
+) ENGINE=InnoDB;
+
+-- Polls: 2-6 options per poll post, one vote per member (single choice).
+CREATE TABLE poll_options (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  post_id BIGINT UNSIGNED NOT NULL,
+  option_text VARCHAR(120) NOT NULL,
+  position TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  CONSTRAINT fk_poll_options_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+  INDEX idx_poll_options_post (post_id, position)
+) ENGINE=InnoDB;
+
+-- One row per member and poll; voting again replaces option_id (changeable
+-- until the poll closes).
+CREATE TABLE poll_votes (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  post_id BIGINT UNSIGNED NOT NULL,
+  option_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_poll_vote (post_id, user_id),
+  CONSTRAINT fk_poll_votes_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+  CONSTRAINT fk_poll_votes_option FOREIGN KEY (option_id) REFERENCES poll_options(id) ON DELETE CASCADE,
+  CONSTRAINT fk_poll_votes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_poll_votes_option (option_id)
 ) ENGINE=InnoDB;
 
 -- One personal feed pin per account; posts.is_pinned is the global admin pin.

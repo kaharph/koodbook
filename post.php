@@ -52,7 +52,7 @@ if ($post['post_type'] === 'question') {
     $answers = $ansStmt->fetchAll();
 }
 
-$typeLabels = ['discussion' => 'Discussion', 'question' => 'Question', 'snippet' => 'Code Snippet', 'project' => 'Project'];
+$typeLabels = ['discussion' => 'Discussion', 'question' => 'Question', 'snippet' => 'Code Snippet', 'project' => 'Project', 'poll' => 'Poll'];
 ['title' => $pageTitle, 'description' => $pageDescription, 'canonical' => $canonicalUrl, 'og_type' => $ogType, 'og_image' => $ogImage, 'robots' => $robots]
     = post_page_meta($post, 'post.php', $typeLabels[$post['post_type']] ?? 'Post', 'A post on Koodbook.');
 
@@ -93,6 +93,8 @@ require __DIR__ . '/includes/header.php';
     <?php endif; ?>
 
     <div class="post-content"><?= render_markdown($post['content']) ?></div>
+
+    <?php if ($post['post_type'] === 'poll'): ?><?php render_poll_html($post, $user, isset($_GET['change_poll'])); ?><?php endif; ?>
 
     <?php if ($post['post_type'] === 'snippet' && !empty($post['code_content'])): ?>
         <div class="code-block" data-code>

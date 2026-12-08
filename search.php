@@ -121,7 +121,7 @@ function search_post_results(PDO $pdo, ?array $viewer, string $q, string $type, 
         ? 'p.created_at DESC, p.id DESC'
         : 'relevance DESC, p.created_at DESC, p.id DESC';
     $sql = "
-    SELECT p.id, p.user_id, p.post_type, p.title, p.content, p.programming_language, p.code_content,
+    SELECT p.id, p.user_id, p.post_type, p.poll_ends_at, p.title, p.content, p.programming_language, p.code_content,
            p.repository_url, p.demo_url, p.accepted_answer_id, p.image, p.visibility, p.is_pinned, p.created_at,
            u.name AS author_name, u.profile_picture AS author_picture, u.headline AS author_headline, u.role AS author_role,
            (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS like_count,

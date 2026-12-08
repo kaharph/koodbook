@@ -88,7 +88,7 @@
     }
 
     $sql = "
-SELECT p.id, p.user_id, p.category_id, p.post_type, p.title, p.content, p.programming_language, p.code_content, p.repository_url, p.demo_url, p.accepted_answer_id, p.image, p.visibility, p.is_pinned, p.created_at,
+SELECT p.id, p.user_id, p.category_id, p.post_type, p.poll_ends_at, p.title, p.content, p.programming_language, p.code_content, p.repository_url, p.demo_url, p.accepted_answer_id, p.image, p.visibility, p.is_pinned, p.created_at,
        u.name AS author_name, u.profile_picture AS author_picture, u.headline AS author_headline, u.role AS author_role,
        c.category_name,
        (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS like_count,

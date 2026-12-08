@@ -500,6 +500,94 @@ try {
     t_assert($overLimitPost['status'] === 302 && (int)$overLimitStmt->fetchColumn() === 0,
         'a post whose topics exceed 500 characters is rejected');
 
+    // ----- Polls: composer, single choice, changeable until it closes -----
+    $pollQuestion = '__regression_poll_' . bin2hex(random_bytes(4));
+    $pollCreate = t_request($baseUrl . '/create_post.php', ['post' => [
+        'csrf_token' => $indexToken,
+        'post_type' => 'poll',
+        'title' => $pollQuestion,
+        'content' => 'Which one should we build next?',
+        'poll_option' => ['Option one', 'Option two', 'Option three'],
+        'poll_ends_at' => date('Y-m-d', time() + 86400 * 3),
+    ]], $tmpCookie);
+    $pollStmt = $pdo->prepare('SELECT id, poll_ends_at FROM posts WHERE user_id = ? AND title = ?');
+    $pollStmt->execute([$tempUserId, $pollQuestion]);
+    $pollRow = $pollStmt->fetch();
+    $pollId = (int)($pollRow['id'] ?? 0);
+    t_assert($pollCreate['status'] === 302 && $pollId > 0 && !empty($pollRow['poll_ends_at']),
+        'a poll post is stored with its end date');
+    $pollOptionStmt = $pdo->prepare('SELECT id, option_text FROM poll_options WHERE post_id = ? ORDER BY position, id');
+    $pollOptionStmt->execute([$pollId]);
+    $pollOptions = $pollOptionStmt->fetchAll();
+    t_assert(count($pollOptions) === 3 && $pollOptions[0]['option_text'] === 'Option one' && $pollOptions[2]['option_text'] === 'Option three',
+        'a poll keeps its options in the order they were written');
+
+    $tooFewPolls = t_request($baseUrl . '/create_post.php', ['post' => [
+        'csrf_token' => $indexToken,
+        'post_type' => 'poll',
+        'title' => '__regression_poll_one_' . bin2hex(random_bytes(4)),
+        'poll_option' => ['Only option'],
+    ]], $tmpCookie);
+    $tooManyPolls = t_request($baseUrl . '/create_post.php', ['post' => [
+        'csrf_token' => $indexToken,
+        'post_type' => 'poll',
+        'title' => '__regression_poll_many_' . bin2hex(random_bytes(4)),
+        'poll_option' => ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+    ]], $tmpCookie);
+    $rejectedPolls = $pdo->prepare("SELECT COUNT(*) FROM posts WHERE user_id = ? AND title LIKE '__regression_poll_one_%' OR user_id = ? AND title LIKE '__regression_poll_many_%'");
+    $rejectedPolls->execute([$tempUserId, $tempUserId]);
+    t_assert($tooFewPolls['status'] === 302 && $tooManyPolls['status'] === 302 && (int)$rejectedPolls->fetchColumn() === 0,
+        'polls outside two to six options are rejected');
+
+    $pollPage = t_request($baseUrl . '/post.php?id=' . $pollId, [], $tmpCookie);
+    t_assert(str_contains($pollPage['body'], 'id="poll-' . $pollId . '"')
+        && substr_count($pollPage['body'], 'name="option_id"') === 3
+        && !str_contains($pollPage['body'], 'poll-result'),
+        'an unvoted poll shows its options instead of the results');
+    $pollToken = t_csrf($pollPage['body']);
+
+    $firstVote = t_request($baseUrl . '/poll_vote.php', ['post' => [
+        'csrf_token' => $pollToken,
+        'post_id' => $pollId,
+        'option_id' => (int)$pollOptions[0]['id'],
+        'return_to' => 'post.php?id=' . $pollId,
+    ]], $tmpCookie);
+    $voteCountStmt = $pdo->prepare('SELECT COUNT(*) FROM poll_votes WHERE post_id = ? AND user_id = ?');
+    $voteCountStmt->execute([$pollId, $tempUserId]);
+    $votedPage = t_request($baseUrl . '/post.php?id=' . $pollId, [], $tmpCookie);
+    t_assert($firstVote['status'] === 302 && (int)$voteCountStmt->fetchColumn() === 1
+        && str_contains($votedPage['body'], 'poll-result') && str_contains($votedPage['body'], 'Your vote')
+        && str_contains($votedPage['body'], 'Change vote'),
+        'voting stores one choice and swaps the options for the results');
+
+    $secondVote = t_request($baseUrl . '/poll_vote.php', ['post' => [
+        'csrf_token' => $pollToken,
+        'post_id' => $pollId,
+        'option_id' => (int)$pollOptions[1]['id'],
+        'return_to' => 'post.php?id=' . $pollId,
+    ]], $tmpCookie);
+    $storedVoteStmt = $pdo->prepare('SELECT option_id FROM poll_votes WHERE post_id = ? AND user_id = ?');
+    $storedVoteStmt->execute([$pollId, $tempUserId]);
+    $storedVotes = $storedVoteStmt->fetchAll();
+    t_assert($secondVote['status'] === 302 && count($storedVotes) === 1
+        && (int)$storedVotes[0]['option_id'] === (int)$pollOptions[1]['id'],
+        'a second vote replaces the first one while the poll is open');
+
+    $pdo->prepare('UPDATE posts SET poll_ends_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 3600), $pollId]);
+    $closedVote = t_request($baseUrl . '/poll_vote.php', ['post' => [
+        'csrf_token' => $pollToken,
+        'post_id' => $pollId,
+        'option_id' => (int)$pollOptions[2]['id'],
+        'return_to' => 'post.php?id=' . $pollId,
+    ]], $tmpCookie);
+    $storedVoteStmt->execute([$pollId, $tempUserId]);
+    $closedVotes = $storedVoteStmt->fetchAll();
+    $closedPage = t_request($baseUrl . '/post.php?id=' . $pollId, [], $tmpCookie);
+    t_assert($closedVote['status'] === 302 && count($closedVotes) === 1
+        && (int)$closedVotes[0]['option_id'] === (int)$pollOptions[1]['id']
+        && str_contains($closedPage['body'], 'Poll closed'),
+        'a closed poll keeps the last vote and takes no new ones');
+
     // ----- Hardening: headers, dot paths, CLI tools, return_to --------------
     $headerProbe = t_request($baseUrl . '/index.php');
     t_assert(str_contains($headerProbe['headers'], "script-src 'self';")

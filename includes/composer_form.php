@@ -15,6 +15,7 @@ $composerTypes = [
     'question' => ['label' => 'Question', 'icon' => 'question'],
     'snippet' => ['label' => 'Code snippet', 'icon' => 'code'],
     'project' => ['label' => 'Project showcase', 'icon' => 'project'],
+    'poll' => ['label' => 'Poll', 'icon' => 'poll'],
 ];
 $composerVisibilities = [
     'public' => ['label' => 'Public', 'icon' => 'globe'],
@@ -105,6 +106,26 @@ $composerVisibilities = [
                 <input type="text" name="demo_url" maxlength="255" placeholder="https://your-project.dev (optional)">
                 <span class="composer-limit" data-limit-for="demo_url" data-limit-label="Demo URL" hidden></span>
             </label>
+        </div>
+        <div class="composer-fields" data-for-type="poll" hidden>
+            <div class="composer-field poll-editor" data-poll-editor>
+                <span class="composer-field-label">Poll options</span>
+                <div class="poll-option-list" data-poll-options>
+                    <?php for ($pollIndex = 0; $pollIndex < 2; $pollIndex++): ?>
+                        <div class="poll-option-input">
+                            <input type="text" name="poll_option[]" maxlength="120" placeholder="Option <?= $pollIndex + 1 ?>" aria-label="Poll option <?= $pollIndex + 1 ?>">
+                            <button class="poll-option-remove" type="button" data-poll-remove aria-label="Remove option" title="Remove option" hidden><?= icon('close') ?></button>
+                        </div>
+                    <?php endfor; ?>
+                </div>
+                <button class="more-link poll-add" type="button" data-poll-add><?= icon('plus') ?> Add option</button>
+                <small class="muted poll-hint">2 to 6 options · one choice each · results appear after voting</small>
+            </div>
+            <div class="composer-field">
+                <label for="composer-poll-ends">Poll ends (optional)
+                    <input type="date" name="poll_ends_at" id="composer-poll-ends">
+                </label>
+            </div>
         </div>
     </form>
 </div>

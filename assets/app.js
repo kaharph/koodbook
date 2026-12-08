@@ -379,6 +379,54 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  /* ---------- composer poll options: two to six text fields ---------- */
+
+  document.querySelectorAll('[data-poll-editor]').forEach((editor) => {
+    const list = editor.querySelector('[data-poll-options]');
+    const add = editor.querySelector('[data-poll-add]');
+    if (!list || !add) return;
+    const MAX_OPTIONS = 6;
+    const MIN_OPTIONS = 2;
+
+    const refresh = () => {
+      const rows = Array.from(list.querySelectorAll('.poll-option-input'));
+      rows.forEach((row, index) => {
+        const input = row.querySelector('input');
+        if (input) {
+          input.placeholder = 'Option ' + (index + 1);
+          input.setAttribute('aria-label', 'Poll option ' + (index + 1));
+        }
+        const remove = row.querySelector('[data-poll-remove]');
+        if (remove) remove.hidden = rows.length <= MIN_OPTIONS;
+      });
+      add.hidden = rows.length >= MAX_OPTIONS;
+    };
+
+    add.addEventListener('click', () => {
+      if (list.querySelectorAll('.poll-option-input').length >= MAX_OPTIONS) return;
+      const row = list.lastElementChild ? list.lastElementChild.cloneNode(true) : null;
+      if (!row) return;
+      row.querySelectorAll('input').forEach((input) => { input.value = ''; });
+      list.appendChild(row);
+      refresh();
+      const first = row.querySelector('input');
+      if (first) first.focus();
+    });
+
+    list.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element)) return;
+      const remove = event.target.closest('[data-poll-remove]');
+      if (!remove) return;
+      const rows = list.querySelectorAll('.poll-option-input');
+      if (rows.length <= MIN_OPTIONS) return;
+      const row = remove.closest('.poll-option-input');
+      if (row) row.remove();
+      refresh();
+    });
+
+    refresh();
+  });
+
   /* ---------- composer: fields revealed by the selected post type ---------- */
 
   const composerType = document.querySelector('#composer-post-type');
@@ -405,7 +453,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       // A snippet's description is optional; the code and language carry it.
       if (contentField) {
-        const needsContent = type !== 'snippet';
+        // Polls carry their question in the title; the description is optional.
+      const needsContent = type !== 'snippet' && type !== 'poll';
         contentField.required = needsContent;
         contentField.placeholder = needsContent
           ? 'Share code, ask a programming question, or start a discussion...'
