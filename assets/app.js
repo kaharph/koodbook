@@ -504,6 +504,89 @@ document.addEventListener('DOMContentLoaded', () => {
     composerType.addEventListener('change', applyComposerType);
     applyComposerType();
 
+    // Inline client-side validation: catch obvious errors before the round-trip
+    // so the user's draft stays intact and the message appears next to the field.
+    function showComposerError(field, message) {
+      if (!composer) return;
+      const errorEl = composer.querySelector('[data-error-for="' + field + '"]');
+      if (errorEl) {
+        errorEl.textContent = message || '';
+        errorEl.hidden = !message;
+      }
+      const input = composer.querySelector('[name="' + field + '"]');
+      if (input) input.setAttribute('aria-invalid', message ? 'true' : 'false');
+    }
+    function clearComposerErrors() {
+      composer.querySelectorAll('[data-error-for]').forEach((el) => { el.textContent = ''; el.hidden = true; });
+      composer.querySelectorAll('[aria-invalid="true"]').forEach((el) => el.removeAttribute('aria-invalid'));
+    }
+    function validateComposer() {
+      clearComposerErrors();
+      const type = composerType.value;
+      const content = (contentField ? contentField.value : '').trim();
+      const title = (titleField ? titleField.value : '').trim();
+      const tags = (composer.querySelector('[name="tags"]') ? composer.querySelector('[name="tags"]').value : '').trim();
+      let valid = true;
+      // Content
+      const contentRequired = type !== 'snippet' && type !== 'poll';
+      if (contentRequired && content === '') {
+        showComposerError('content', 'Post content is required.');
+        valid = false;
+      } else if (content.length > 10000) {
+        showComposerError('content', 'Post content too long (max 10,000 chars).');
+        valid = false;
+      }
+      // Title
+      const titleRequired = type === 'question' || type === 'snippet' || type === 'project' || type === 'poll';
+      if (titleRequired && title === '') {
+        showComposerError('title', type === 'poll' ? 'A poll needs a question.' : 'Title is required.');
+        valid = false;
+      } else if (title.length > 160) {
+        showComposerError('title', 'Title too long (max 160 chars).');
+        valid = false;
+      }
+      // Tags
+      if (tags.length > 500) {
+        showComposerError('tags', 'Topics too long (max 500 chars).');
+        valid = false;
+      }
+      // Poll options
+      if (type === 'poll') {
+        const opts = Array.from(composer.querySelectorAll('[name="poll_option[]"]'))
+          .map((o) => o.value.trim()).filter((o) => o !== '');
+        if (opts.length < 2 || opts.length > 6) {
+          showComposerError('content', 'A poll needs between 2 and 6 options.');
+          valid = false;
+        }
+        opts.forEach((o) => { if (o.length > 120) { showComposerError('content', 'Poll options can be at most 120 characters.'); valid = false; } });
+        if (new Set(opts).size !== opts.length) {
+          showComposerError('content', 'Poll options have to be different from each other.');
+          valid = false;
+        }
+      }
+      // Snippet
+      if (type === 'snippet') {
+        const code = (composer.querySelector('[name="code_content"]') ? composer.querySelector('[name="code_content"]').value : '').trim();
+        const lang = (composer.querySelector('[name="programming_language"]') ? composer.querySelector('[name="programming_language"]').value : '').trim();
+        if (code === '') { showComposerError('content', 'Code content is required.'); valid = false; }
+        if (lang === '') { showComposerError('content', 'Programming language required.'); valid = false; }
+      }
+      return valid;
+    }
+    composer.addEventListener('submit', (event) => {
+      if (!validateComposer()) {
+        event.preventDefault();
+        // Focus the first invalid field
+        const firstInvalid = composer.querySelector('[aria-invalid="true"]');
+        if (firstInvalid) firstInvalid.focus();
+      }
+    }, true);
+    // Clear a field's inline error as soon as the user edits it.
+    ['content', 'title', 'tags'].forEach((name) => {
+      const field = composer.querySelector('[name="' + name + '"]');
+      if (field) field.addEventListener('input', () => showComposerError(name, ''));
+    });
+
     // Dedicated poll button (Twitter-style): one click switches the composer
     // into poll mode, revealing the poll fields.
     const pollToggle = composer.querySelector('[data-poll-toggle]');

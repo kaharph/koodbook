@@ -31,16 +31,19 @@ $composerVisibilities = [
             <div class="composer-main">
                 <textarea name="content" required maxlength="10000" aria-label="Post content" placeholder="What's happening?" data-emoji-input data-mention-input></textarea>
                 <span class="composer-limit" data-limit-for="content" data-limit-label="Content" hidden></span>
+                <span class="composer-error" data-error-for="content" hidden></span>
             </div>
         </div>
         <div class="composer-extra">
             <div class="composer-field" data-title-field>
                 <input type="text" name="title" maxlength="160" aria-label="Post title (optional)" placeholder="Post title (optional)" data-emoji-input>
                 <span class="composer-limit" data-limit-for="title" data-limit-label="Title" hidden></span>
+                <span class="composer-error" data-error-for="title" hidden></span>
             </div>
             <div class="composer-field">
                 <input type="text" name="tags" maxlength="500" list="composer-tags" placeholder="Topics, e.g. php, laravel, mysql" aria-label="Topics (comma-separated)">
                 <span class="composer-limit" data-limit-for="tags" data-limit-label="Topics" hidden></span>
+                <span class="composer-error" data-error-for="tags" hidden></span>
             </div>
         </div>
         <div class="composer-toolbar">

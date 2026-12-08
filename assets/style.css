@@ -881,6 +881,7 @@ a:focus-visible { outline: 2px solid var(--green-forest); outline-offset: 2px; b
 /* Character limits sit directly under their own field: maxlength otherwise
    clips the field without any feedback. */
 .composer-limit { display: block; margin-top: 4px; font-size: 11px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.composer-error { display: block; margin-top: 4px; font-size: 11px; line-height: 1.4; color: var(--danger, #c00); }
 .composer-limit[hidden] { display: none; }
 .composer-limit .is-near, .composer-limit.is-near { color: var(--danger); }
 
