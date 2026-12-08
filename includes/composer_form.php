@@ -34,7 +34,7 @@ $composerVisibilities = [
             </div>
         </div>
         <div class="composer-extra">
-            <div class="composer-field">
+            <div class="composer-field" data-title-field>
                 <input type="text" name="title" maxlength="160" aria-label="Post title (optional)" placeholder="Post title (optional)" data-emoji-input>
                 <span class="composer-limit" data-limit-for="title" data-limit-label="Title" hidden></span>
             </div>

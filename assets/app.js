@@ -434,6 +434,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const composer = composerType.closest('form');
     const groups = composer.querySelectorAll('[data-for-type]');
     const titleField = composer.querySelector('[name="title"]');
+    const titleFieldWrap = composer.querySelector('[data-title-field]');
     const contentField = composer.querySelector('[name="content"]');
 
     const applyComposerType = () => {
@@ -447,9 +448,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       });
       if (titleField) {
-        const needsTitle = type !== 'discussion';
+        // The title is only meaningful for question/snippet/project posts;
+        // hide it for discussion and poll to keep the composer minimal.
+        const needsTitle = type !== 'discussion' && type !== 'poll';
         titleField.required = needsTitle;
         titleField.placeholder = needsTitle ? 'Post title' : 'Post title (optional)';
+        if (titleFieldWrap) titleFieldWrap.hidden = !needsTitle;
       }
       // A snippet's description is optional; the code and language carry it.
       if (contentField) {
