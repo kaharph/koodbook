@@ -2397,7 +2397,7 @@ summary:focus-visible,
 .message-audio { width: 260px; max-width: 100%; }
 .message-bubble:empty { display: none; }
 .message-media { display: block; max-width: min(260px, 100%); margin-top: 2px; border-radius: 10px; overflow: hidden; }
-.message-media img, .message-media video { display: block; max-width: 100%; min-width: 0; height: auto; border-radius: 10px; }
+.message-media img, .message-media video { display: block; max-width: 100%; max-height: 260px; width: auto; height: auto; min-width: 0; object-fit: contain; border-radius: 10px; }
 /* Several photos in one message stack as a compact pile, each peeking below
    the last. PHP renders at most four so a large album stays compact. */
 .message-media-stack { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; max-width: 190px; min-width: 0; margin-top: 2px; padding-bottom: 0; }
