@@ -18,6 +18,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $replyTo = (int)($_POST['reply_to'] ?? 0);
     $to = (int)($_POST['to'] ?? 0);
     $clientId = (string)($_POST['client_id'] ?? '');
+    // A GIF chosen in the chat picker rides on the message's last line, where the
+    // bubble renders it as media. Only giphy.com is accepted.
+    $gifUrl = giphy_url((string)($_POST['gif_url'] ?? ''));
+    if (trim((string)($_POST['gif_url'] ?? '')) !== '' && $gifUrl === null) {
+        $gifMessage = 'That GIF could not be sent. Pick one from the GIF picker.';
+        if (wants_json()) json_response(['ok' => false, 'error' => $gifMessage, 'client_id' => $clientId], 422);
+        flash($gifMessage, 'error');
+        redirect($group ? 'messages.php?group=' . (int)$group['id'] : 'messages.php' . ((int)($_POST['to'] ?? 0) > 0 ? '?with=' . (int)$_POST['to'] : ''));
+    }
+    $bodyText = (string)($_POST['body'] ?? '');
+    if ($gifUrl !== null) $bodyText = trim($bodyText) === '' ? $gifUrl : rtrim($bodyText) . "\n" . $gifUrl;
     // Fetch posts get the stored message back, so the chat can confirm a send
     // that never reached the socket instead of losing it.
     $asJson = wants_json();
@@ -32,8 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         $attachments = store_chat_attachments($_FILES['attachments'] ?? $_FILES['attachment'] ?? null, $_POST['attachment_kind'] ?? null);
         $sent = $group
-            ? send_group_message($pdo, (int)$group['id'], $userId, (string)($_POST['body'] ?? ''), $attachments, $replyTo, $clientId)
-            : send_direct_message($pdo, $userId, $to, (string)($_POST['body'] ?? ''), $attachments, $replyTo, $clientId);
+            ? send_group_message($pdo, (int)$group['id'], $userId, $bodyText, $attachments, $replyTo, $clientId)
+            : send_direct_message($pdo, $userId, $to, $bodyText, $attachments, $replyTo, $clientId);
     } catch (InvalidArgumentException $e) {
         if ($asJson) json_response(['ok' => false, 'error' => $e->getMessage(), 'client_id' => $clientId], 422);
         flash($e->getMessage(), 'error');
@@ -330,7 +341,7 @@ require __DIR__ . '/includes/header.php';
                         <?php if ($group && !$mine): ?>
                             <a class="message-sender" href="<?= e(url('profile.php?id=' . (int)$message['sender_id'])) ?>"><?= user_name($message['sender_name'], $message['sender_role'] ?? null) ?></a>
                         <?php endif; ?>
-                        <div class="message-bubble"><?php if ($message['deleted']): ?><em class="message-deleted">This message was deleted</em><?php else: ?><?= message_reply_html($message, $mine) ?><?php if ($callLog): ?><?= call_log_html($callLog, $mine) ?><?php elseif (trim((string)$message['body']) !== ''): ?><?= e($message['body']) ?><?php endif; ?><?= $message['attachment_html'] ?><?= $actionsHtml ?><?php endif; ?></div>
+                        <div class="message-bubble"><?php if ($message['deleted']): ?><em class="message-deleted">This message was deleted</em><?php else: ?><?= message_reply_html($message, $mine) ?><?php if ($callLog): ?><?= call_log_html($callLog, $mine) ?><?php elseif (trim((string)$message['body']) !== ''): ?><?= message_body_html((string)$message['body']) ?><?php endif; ?><?= $message['attachment_html'] ?><?= $actionsHtml ?><?php endif; ?></div>
                         <?= message_reactions_html($message) ?>
                         <div class="message-meta">
                             <?= e(date('H:i', strtotime((string)$message['created_at']))) ?>
@@ -364,19 +375,24 @@ require __DIR__ . '/includes/header.php';
                     <label class="composer-add" for="chat-attachment" title="Add another photo or file" aria-label="Add another photo or file"><?= icon('plus') ?><span>Add more</span></label>
                 </div>
                 <div class="composer-input" data-composer-input>
-                    <textarea name="body" maxlength="2000" placeholder="Message <?= e($group ? $group['title'] : $peer['name']) ?>…" aria-label="Message"></textarea>
-                    <div class="emoji-picker-wrap">
-                        <button class="message-icon-button message-emoji" type="button" data-emoji-toggle aria-expanded="false" title="Insert emoji" aria-label="Insert emoji"><?= icon('smile') ?></button>
-                        <div class="emoji-picker" data-emoji-picker hidden></div>
+                    <div class="message-composer-field">
+                        <textarea name="body" maxlength="2000" placeholder="Message <?= e($group ? $group['title'] : $peer['name']) ?>…" aria-label="Message"></textarea>
                     </div>
-                    <button class="message-icon-button message-voice" type="button" data-voice-record aria-pressed="false" hidden title="Record a voice note (max 2 minutes)" aria-label="Record a voice note">
-                        <?= icon('mic') ?>
-                    </button>
-                    <label class="message-icon-button message-attach" title="Attach photos or files (up to 6, max 25 MB each)" aria-label="Attach photos or files">
-                        <input id="chat-attachment" class="upload-input" type="file" name="attachments[]" multiple accept="image/*,video/*,audio/*,.pdf,.zip,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx" aria-label="Attach photos or files">
-                        <?= icon('paperclip') ?>
-                    </label>
-                    <button class="message-icon-button message-send" type="submit" title="Send" aria-label="Send"><?= icon('send') ?></button>
+                    <div class="message-composer-actions">
+                        <div class="emoji-picker-wrap">
+                            <button class="message-icon-button message-emoji" type="button" data-emoji-toggle aria-expanded="false" title="Insert emoji" aria-label="Insert emoji"><?= icon('smile') ?></button>
+                            <div class="emoji-picker" data-emoji-picker hidden></div>
+                        </div>
+                        <button class="message-icon-button message-voice" type="button" data-voice-record aria-pressed="false" hidden title="Record a voice note (max 2 minutes)" aria-label="Record a voice note">
+                            <?= icon('mic') ?>
+                        </button>
+                        <label class="message-icon-button message-attach" title="Attach photos or files (up to 6, max 25 MB each)" aria-label="Attach photos or files">
+                            <input id="chat-attachment" class="upload-input" type="file" name="attachments[]" multiple accept="image/*,video/*,audio/*,.pdf,.zip,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx" aria-label="Attach photos or files">
+                            <?= icon('paperclip') ?>
+                        </label>
+                        <?= gif_picker() ?>
+                        <button class="message-icon-button message-send" type="submit" title="Send" aria-label="Send"><?= icon('send') ?></button>
+                    </div>
                 </div>
                 <div class="composer-recording" data-composer-recording hidden>
                     <button class="message-icon-button composer-stop" type="button" data-record-stop title="Stop recording" aria-label="Stop recording"><?= icon('stop') ?></button>

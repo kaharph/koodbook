@@ -212,8 +212,11 @@ require __DIR__ . '/includes/header.php';
                     <label class="composer-add" for="chat-attachment" title="Add another photo or file" aria-label="Add another photo or file"><?= icon('plus') ?><span>Add more</span></label>
                 </div>
                 <div class="composer-input" data-composer-input>
-                    <textarea name="body" maxlength="2000" placeholder="Message the team…" aria-label="Message the team"></textarea>
-                    <div class="emoji-picker-wrap">
+                    <div class="message-composer-field">
+                        <textarea name="body" maxlength="2000" placeholder="Message the team…" aria-label="Message the team"></textarea>
+                    </div>
+                    <div class="message-composer-actions">
+                        <div class="emoji-picker-wrap">
                         <button class="message-icon-button message-emoji" type="button" data-emoji-toggle aria-expanded="false" title="Insert emoji" aria-label="Insert emoji"><?= icon('smile') ?></button>
                         <div class="emoji-picker" data-emoji-picker hidden></div>
                     </div>
@@ -225,6 +228,7 @@ require __DIR__ . '/includes/header.php';
                         <?= icon('paperclip') ?>
                     </label>
                     <button class="message-icon-button message-send" type="submit" title="Send" aria-label="Send"><?= icon('send') ?></button>
+                    </div>
                 </div>
                 <div class="composer-recording" data-composer-recording hidden>
                     <button class="message-icon-button composer-stop" type="button" data-record-stop title="Stop recording" aria-label="Stop recording"><?= icon('stop') ?></button>

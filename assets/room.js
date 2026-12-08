@@ -89,9 +89,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- replies, forwarding and deletion ---------- */
 
+  // A chat message can end with a GIPHY GIF on its own line: the bubble shows
+  // the image and previews show the caption (or "GIF") instead of the URL.
+  const GIF_LINE = /(https:\/\/(?:[a-z0-9-]+\.)*giphy\.com\/\S+)\s*$/i;
+  function splitGif(body) {
+    const text = typeof body === 'string' ? body : '';
+    const match = text.match(GIF_LINE);
+    if (!match) return { text: text.trim(), gif: '' };
+    return { text: text.slice(0, match.index).trim(), gif: match[1] };
+  }
+
   function replySnippet(message) {
-    const body = (message.body || '').trim();
+    const parts = splitGif(message.body);
+    const body = parts.text;
     if (body) return body.length > 80 ? body.slice(0, 80) + '…' : body;
+    if (parts.gif) return 'GIF';
     return message.attachment_html ? 'Attachment' : '';
   }
 
@@ -197,7 +209,8 @@ document.addEventListener('DOMContentLoaded', () => {
     reply.dataset.reply = message.id;
     reply.dataset.replyName = message.sender_name || '';
     reply.dataset.replySnippet = replySnippet(message);
-    reply.dataset.replyText = (message.body || '').trim().slice(0, 90);
+    const replyParts = splitGif(message.body);
+    reply.dataset.replyText = replyParts.text.slice(0, 90) || (replyParts.gif ? 'GIF' : '');
     const replyAttachment = (message.attachments || [])[0] || null;
     reply.dataset.replyKind = message.attachment_kind || '';
     reply.dataset.replyThumb = message.attachment_kind === 'image' && replyAttachment ? replyAttachment.url : '';
@@ -353,7 +366,18 @@ document.addEventListener('DOMContentLoaded', () => {
       bubble.appendChild(gone);
     } else {
       if (message.reply) bubble.appendChild(makeReplyQuote(message.reply, mine));
-      if (message.body) bubble.appendChild(document.createTextNode(message.body));
+      if (message.body) {
+        const parts = splitGif(message.body);
+        if (parts.text) bubble.appendChild(document.createTextNode(parts.text));
+        if (parts.gif) {
+          const gif = document.createElement('img');
+          gif.className = 'message-media message-gif';
+          gif.src = parts.gif;
+          gif.alt = 'GIF';
+          gif.loading = 'lazy';
+          bubble.appendChild(gif);
+        }
+      }
       if (message.attachment_html) {
         const attachment = document.createElement('div');
         attachment.className = 'message-attachment';
@@ -613,12 +637,17 @@ document.addEventListener('DOMContentLoaded', () => {
     // Without the shared delivery script, let the plain form post run.
     if (!delivery) return;
     event.preventDefault();
-    const body = input.value.trim();
+    // A chosen GIF goes out with the typed caption, on its own last line.
+    const gifField = form.querySelector('[data-gif-input]');
+    const gif = gifField ? gifField.value.trim() : '';
+    const text = input.value.trim();
+    const body = gif ? (text ? text + '\n' + gif : gif) : text;
     if (!body) return;
     const replyTo = replyInput ? Number(replyInput.value) || 0 : 0;
     delivery.send(body, replyTo);
     input.value = '';
     input.style.height = '';
+    if (gif && window.KoodbookGifs) window.KoodbookGifs.clear(form);
     cancelReply();
     input.focus();
   });

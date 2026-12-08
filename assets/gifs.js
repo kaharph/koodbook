@@ -243,7 +243,18 @@
     });
   }
 
-  window.KoodbookGifs = { enhance };
+  // The chat composer sends the GIF itself, so it empties the field and the
+  // preview once a message with a GIF has gone.
+  function clear(scope) {
+    const root = scope || document;
+    root.querySelectorAll('[data-gif-input]').forEach((field) => { field.value = ''; });
+    root.querySelectorAll('[data-gif-preview]').forEach((preview) => {
+      preview.textContent = '';
+      preview.hidden = true;
+    });
+  }
+
+  window.KoodbookGifs = { enhance, clear };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => enhance(document));
   } else {

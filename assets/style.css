@@ -2287,10 +2287,26 @@ summary:focus-visible,
 .message-typing { margin: 0; padding: 0 18px 8px; font-size: 12px; color: var(--muted); font-style: italic; }
 .message-typing[hidden] { display: none; }
 .message-form { display: flex; flex-direction: column; gap: 8px; padding: 12px 18px 4px; border-top: 1px solid var(--border-light); }
-.composer-input { display: flex; gap: 10px; align-items: flex-end; }
+/* The field is a rounded pill with the action icons beside it. On a phone it
+   takes a full row of its own so the icons can never squeeze it. */
+.composer-input { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .composer-input[hidden] { display: none; }
-.message-form textarea { flex: 1; min-height: 44px; max-height: 140px; resize: vertical; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; font: inherit; background: var(--ivory); color: var(--charcoal); }
+.message-composer-field { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.message-composer-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.message-composer-actions .gif-preview { flex: none; }
+.message-form textarea { width: 100%; min-height: 44px; max-height: 140px; resize: vertical; border: 1px solid var(--border); border-radius: 22px; padding: 11px 16px; font: inherit; line-height: 1.45; background: var(--ivory); color: var(--charcoal); }
 .message-form textarea:focus { outline: none; border-color: var(--green-forest); background: var(--white); }
+@media (max-width: 600px) {
+    .message-form { padding: 10px 12px 4px; }
+    .message-composer-field { flex: 1 1 100%; }
+    .message-composer-actions { width: 100%; gap: 6px; }
+    .message-composer-actions .message-icon-button { width: 38px; height: 38px; }
+    .message-composer-actions .emoji-toggle { width: 38px; height: 38px; }
+    .message-composer-actions .gif-toggle { height: 38px; font-size: 10px; }
+    .message-composer-actions .message-send { margin-left: auto; }
+    .message-form textarea { resize: none; max-height: 96px; }
+}
+.message-gif { width: auto; max-width: min(240px, 100%); aspect-ratio: auto; object-fit: contain; }
 /* Staged files sit above the field: a thumbnail each, an X, and "Add more". */
 .composer-stage { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .composer-stage[hidden] { display: none; }

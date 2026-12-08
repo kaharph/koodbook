@@ -2387,6 +2387,25 @@ function comment_text_without_gif(string $text): string
     return rtrim((string)preg_replace('~(https://(?:[a-z0-9-]+\.)*giphy\.com/\S+)\s*$~i', '', $text));
 }
 
+/** The GIPHY GIF a chat message carries on its last line, if any. */
+function message_gif_url(string $body): ?string
+{
+    return comment_gif_url($body);
+}
+
+/** A chat bubble's text and GIF: the URL line renders as an image, not text. */
+function message_body_html(string $body): string
+{
+    if (trim($body) === '') return '';
+    $gif = message_gif_url($body);
+    $text = $gif !== null ? comment_text_without_gif($body) : rtrim($body);
+    $html = trim($text) !== '' ? e($text) : '';
+    if ($gif !== null) {
+        $html .= '<img class="message-media message-gif" src="' . e($gif) . '" alt="GIF" loading="lazy" decoding="async">';
+    }
+    return $html;
+}
+
 /** Comments longer than this are trimmed to six lines behind a Show more button. */
 const COMMENT_TRIM_LENGTH = 480;
 
@@ -3730,7 +3749,10 @@ function message_snippet(string $body, string $attachmentPath = '', int $length 
 {
     $call = call_log_data($body);
     if ($call !== null) return call_log_snippet($call);
-    $snippet = trim($body);
+    // A GIF is not text: previews say so instead of printing its CDN URL.
+    $gif = message_gif_url($body);
+    $snippet = trim($gif !== null ? comment_text_without_gif($body) : $body);
+    if ($snippet === '' && $gif !== null) return 'GIF';
     if ($snippet === '' && $attachmentPath !== '') return 'Attachment';
     return mb_strimwidth($snippet, 0, $length, '…');
 }

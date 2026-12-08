@@ -1274,6 +1274,69 @@ try {
             && (int)$clientIdRows->fetchColumn() === 1,
             'resending a chat message with the same client id returns the stored message instead of storing a duplicate');
         $pdo->prepare('DELETE FROM messages WHERE id = ?')->execute([(int)($instantSendData['message']['id'] ?? 0)]);
+        // A GIF from the chat picker is stored as the message's last line, where
+        // the bubble shows the image and previews say "GIF" instead of a URL.
+        $chatGif = 'https://media.giphy.com/media/' . bin2hex(random_bytes(6)) . '/giphy.gif';
+        $gifSend = t_request($baseUrl . '/messages.php', [
+            'post' => [
+                'csrf_token' => t_csrf($messagePage['body']),
+                'to' => $otherUserId,
+                'body' => 'Look at this.',
+                'gif_url' => $chatGif,
+                'reply_to' => 0,
+                'client_id' => 'test-client-gif',
+            ],
+            'headers' => ['Accept: application/json'],
+        ], $tmpCookie);
+        $gifSendData = t_json($gifSend);
+        $gifBody = (string)($gifSendData['message']['body'] ?? '');
+        $gifBubble = message_body_html($gifBody);
+        t_assert($gifSend['status'] === 200 && $gifBody === "Look at this.\n" . $chatGif
+            && str_contains($gifBubble, 'Look at this.')
+            && str_contains($gifBubble, 'class="message-media message-gif"')
+            && substr_count($gifBubble, $chatGif) === 1,
+            'a chat GIF is stored with its caption and renders as media, not as a URL');
+        t_assert(message_snippet($chatGif) === 'GIF'
+            && message_snippet("Look at this.\n" . $chatGif) === 'Look at this.'
+            && message_snippet('Plain words') === 'Plain words',
+            'chat previews say GIF instead of printing the CDN URL');
+        $gifOnlySend = t_request($baseUrl . '/messages.php', [
+            'post' => [
+                'csrf_token' => t_csrf($messagePage['body']),
+                'to' => $otherUserId,
+                'body' => '   ',
+                'gif_url' => $chatGif,
+                'reply_to' => 0,
+                'client_id' => 'test-client-gif-only',
+            ],
+            'headers' => ['Accept: application/json'],
+        ], $tmpCookie);
+        t_assert($gifOnlySend['status'] === 200
+            && (string)($gifSendData['message']['id'] ?? '') !== ''
+            && (string)(t_json($gifOnlySend)['message']['body'] ?? '') === $chatGif,
+            'a chat message can be just a GIF');
+        $badGifSend = t_request($baseUrl . '/messages.php', [
+            'post' => [
+                'csrf_token' => t_csrf($messagePage['body']),
+                'to' => $otherUserId,
+                'body' => 'Trying a foreign image.',
+                'gif_url' => 'https://evil.example/tracker.gif',
+                'reply_to' => 0,
+            ],
+            'headers' => ['Accept: application/json'],
+        ], $tmpCookie);
+        t_assert($badGifSend['status'] === 422, 'the chat refuses a GIF that is not from GIPHY');
+        $pdo->prepare('DELETE FROM messages WHERE sender_id = ? AND client_id IN (?, ?)')
+            ->execute([$tempUserId, 'test-client-gif', 'test-client-gif-only']);
+        // The composer markup keeps the field on its own row on a phone, so the
+        // icons cannot squeeze the message box to a sliver.
+        $chatCss = (string) file_get_contents(__DIR__ . '/../assets/style.css');
+        t_assert(str_contains($chatCss, '.message-composer-field { flex: 1 1 100%; }')
+            && str_contains($chatCss, '.message-composer-actions .message-send { margin-left: auto; }')
+            && str_contains($messagePage['body'], 'class="composer-field"')
+            && str_contains($messagePage['body'], 'data-gif-toggle'),
+            'the chat composer puts the field above the icons on phones and offers a GIF picker');
+
         $rejectedSend = t_request($baseUrl . '/messages.php', [
             'post' => [
                 'csrf_token' => t_csrf($messagePage['body']),
