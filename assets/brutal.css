@@ -1259,68 +1259,46 @@
 [data-theme="brutal"][data-brutal-tone="dark"] .message-status[data-state="online"] { color: #7BE3AE; }
 [data-theme="brutal"][data-brutal-tone="dark"] .message-status[data-state="error"] { color: #FF9C90; }
 
-/* ---------- Notifications, settings, admin, image editor ---------- */
+/* ---------- Consolidated surfaces (audit pass) ---------- */
 
-[data-theme="brutal"] .notification-item {
+/* Card surfaces with shadow-xs */
+[data-theme="brutal"] .notification-item,
+[data-theme="brutal"] .prefs-group,
+[data-theme="brutal"] .admin-nav,
+[data-theme="brutal"] .admin-thread,
+[data-theme="brutal"] .media-panel,
+[data-theme="brutal"] .room-panel,
+[data-theme="brutal"] .profile-editor-card,
+[data-theme="brutal"] .auth-wrap,
+[data-theme="brutal"] .call-bar,
+[data-theme="brutal"] .case-content,
+[data-theme="brutal"] .case-timeline,
+[data-theme="brutal"] .comment-menu,
+[data-theme="brutal"] .group-member-list,
+[data-theme="brutal"] .group-settings-section,
+[data-theme="brutal"] .group-member-menu,
+[data-theme="brutal"] .notification-digests,
+[data-theme="brutal"] .notification-actions,
+[data-theme="brutal"] .profile-actions,
+[data-theme="brutal"] .profile-banner,
+[data-theme="brutal"] .profile-stats,
+[data-theme="brutal"] .room-activity,
+[data-theme="brutal"] .room-invite-list,
+[data-theme="brutal"] .room-list-item,
+[data-theme="brutal"] .room-members,
+[data-theme="brutal"] .room-thread,
+[data-theme="brutal"] .setup-flow,
+[data-theme="brutal"] .setup-banner,
+[data-theme="brutal"] .admin-bulk,
+[data-theme="brutal"] .button-small {
   border: 2px solid var(--brutal-ink);
   border-radius: 0;
   background: var(--brutal-card);
   box-shadow: var(--brutal-shadow-xs);
 }
 
-[data-theme="brutal"] .prefs-group {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .admin-nav {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .admin-thread {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .image-editor-dialog {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow);
-}
-
-[data-theme="brutal"] .image-editor-backdrop {
-  background: rgba(17, 17, 17, 0.58);
-}
-
-[data-theme="brutal"] .media-panel {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .room-panel {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .profile-editor-card {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
+/* Card surfaces with shadow (larger) */
+[data-theme="brutal"] .image-editor-dialog,
 [data-theme="brutal"] .lightbox {
   border: 2px solid var(--brutal-ink);
   border-radius: 0;
@@ -1328,9 +1306,57 @@
   box-shadow: var(--brutal-shadow);
 }
 
-/* ---------- Messages, inbox, panels ---------- */
+/* Card surfaces without shadow */
+[data-theme="brutal"] .comment-pin-form,
+[data-theme="brutal"] .comment-react,
+[data-theme="brutal"] .comment-reactions,
+[data-theme="brutal"] .media-grid,
+[data-theme="brutal"] .media-file-list,
+[data-theme="brutal"] .media-link-list,
+[data-theme="brutal"] .media-tabs,
+[data-theme="brutal"] .upload-item,
+[data-theme="brutal"] .upload-preview,
+[data-theme="brutal"] .forward-preview,
+[data-theme="brutal"] .forward-option,
+[data-theme="brutal"] .lightbox-preview,
+[data-theme="brutal"] .lightbox-previews,
+[data-theme="brutal"] .profile-editor-photo {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+  background: var(--brutal-card);
+}
 
-[data-theme="brutal"] .message-panel {
+/* Border-only surfaces */
+[data-theme="brutal"] .comment-list {
+  border: 2px solid var(--brutal-ink);
+  border-radius: 0;
+}
+
+/* Border-bottom surfaces */
+[data-theme="brutal"] .profile-editor-head,
+[data-theme="brutal"] .composer-modal-head {
+  border-bottom: 2px solid var(--brutal-ink);
+}
+
+/* Border-top surfaces */
+[data-theme="brutal"] .profile-editor-actions {
+  border-top: 2px solid var(--brutal-ink);
+}
+
+/* Overlays */
+[data-theme="brutal"] .call-overlay,
+[data-theme="brutal"] .image-editor-backdrop {
+  background: rgba(17, 17, 17, 0.58);
+}
+
+/* Panels (bordered, card bg) */
+[data-theme="brutal"] .message-panel,
+[data-theme="brutal"] .messages-inbox-empty,
+[data-theme="brutal"] .side-card,
+[data-theme="brutal"] .user-menu-panel,
+[data-theme="brutal"] .poll-editor,
+[data-theme="brutal"] .forward-card,
+[data-theme="brutal"] .composer-modal-inner {
   border: 2px solid var(--brutal-ink);
   border-radius: 0;
   background: var(--brutal-card);
@@ -1346,55 +1372,7 @@
   color: var(--brutal-ink);
 }
 
-[data-theme="brutal"] .messages-inbox-empty {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .side-card {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .topbar-inner {
-  border-bottom: 2px solid var(--brutal-ink);
-}
-
-[data-theme="brutal"] .user-menu-panel {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow);
-}
-
-/* ---------- Poll editor ---------- */
-
-[data-theme="brutal"] .poll-editor {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
 [data-theme="brutal"] .poll-option-list {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-}
-
-/* ---------- Forward / upload ---------- */
-
-[data-theme="brutal"] .forward-card {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .forward-list {
   border: 2px solid var(--brutal-ink);
   border-radius: 0;
 }
@@ -1405,232 +1383,55 @@
   background: var(--brutal-card);
 }
 
-[data-theme="brutal"] .upload-previews {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-}
-
-/* ---------- Composer modal ---------- */
-
-[data-theme="brutal"] .composer-modal-head {
+[data-theme="brutal"] .topbar-inner {
   border-bottom: 2px solid var(--brutal-ink);
 }
 
-[data-theme="brutal"] .composer-modal-inner {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-}
-
-/* ---------- Profile editor ---------- */
-
-[data-theme="brutal"] .profile-editor-actions {
-  border-top: 2px solid var(--brutal-ink);
-}
-
-[data-theme="brutal"] .profile-editor-banner {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-}
-
-[data-theme="brutal"] .profile-editor-fields {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-}
-
-[data-theme="brutal"] .profile-editor-head {
-  border-bottom: 2px solid var(--brutal-ink);
-}
-
-[data-theme="brutal"] .profile-editor-photo {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-}
-
-/* ---------- Forms ---------- */
-
+/* Form actions */
 [data-theme="brutal"] .form-actions,
 [data-theme="brutal"] .comment-form-actions,
 [data-theme="brutal"] .comment-form-top {
   border-top: 2px solid var(--brutal-ink);
 }
 
-[data-theme="brutal"] .button-small {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  color: var(--brutal-ink);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
+/* Button-small hover */
 [data-theme="brutal"] .button-small:hover {
   background: var(--brutal-yellow);
   color: var(--brutal-on-accent);
 }
 
-/* ---------- Auth, breadcrumbs, calls ---------- */
+/* Hover/focus for interactive card surfaces */
+[data-theme="brutal"] .notification-item:hover,
+[data-theme="brutal"] .room-list-item:hover,
+[data-theme="brutal"] .admin-nav:hover,
+[data-theme="brutal"] .admin-thread:hover,
+[data-theme="brutal"] .side-card:hover {
+  background: var(--brutal-yellow);
+  color: var(--brutal-on-accent);
+  cursor: pointer;
+}
 
-[data-theme="brutal"] .auth-wrap {
+/* Input styling for surfaces missing it */
+[data-theme="brutal"] .confirm-input,
+[data-theme="brutal"] .search-field {
   border: 2px solid var(--brutal-ink);
   border-radius: 0;
   background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
+  color: var(--brutal-ink);
+  box-shadow: var(--brutal-shadow-sm);
 }
 
-[data-theme="brutal"] .call-bar {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
+[data-theme="brutal"] .confirm-input:focus,
+[data-theme="brutal"] .search-field:focus {
+  background: var(--brutal-focus);
+  outline: none;
 }
 
-[data-theme="brutal"] .call-overlay {
-  background: rgba(17, 17, 17, 0.58);
-}
+/* Dark tone adjustments */
+[data-theme="brutal"][data-brutal-tone="dark"] .notification-item.unread { background: #2A2F1C; }
+[data-theme="brutal"][data-brutal-tone="dark"] .media-pick-round { border-color: var(--brutal-ink); }
 
-/* ---------- Cases ---------- */
-
-[data-theme="brutal"] .case-content,
-[data-theme="brutal"] .case-timeline {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-/* ---------- Comments ---------- */
-
-[data-theme="brutal"] .comment-list {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-}
-
-[data-theme="brutal"] .comment-menu {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .comment-pin-form {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-}
-
-[data-theme="brutal"] .comment-react,
-[data-theme="brutal"] .comment-reactions {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-}
-
-/* ---------- Groups ---------- */
-
-[data-theme="brutal"] .group-member-list,
-[data-theme="brutal"] .group-settings-section {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-[data-theme="brutal"] .group-member-menu {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-/* ---------- Media ---------- */
-
-[data-theme="brutal"] .media-grid,
-[data-theme="brutal"] .media-file-list,
-[data-theme="brutal"] .media-link-list,
-[data-theme="brutal"] .media-tabs {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-}
-
-/* ---------- Notifications ---------- */
-
-[data-theme="brutal"] .notification-digests,
-[data-theme="brutal"] .notification-actions {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-/* ---------- Profile ---------- */
-
-[data-theme="brutal"] .profile-actions,
-[data-theme="brutal"] .profile-banner,
-[data-theme="brutal"] .profile-stats {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-/* ---------- Rooms ---------- */
-
-[data-theme="brutal"] .room-activity,
-[data-theme="brutal"] .room-invite-list,
-[data-theme="brutal"] .room-list-item,
-[data-theme="brutal"] .room-members,
-[data-theme="brutal"] .room-thread {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-/* ---------- Setup / onboarding ---------- */
-
-[data-theme="brutal"] .setup-flow,
-[data-theme="brutal"] .setup-banner {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
-/* ---------- Uploads ---------- */
-
-[data-theme="brutal"] .upload-item,
-[data-theme="brutal"] .upload-preview {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-}
-
-/* ---------- Forward / lightbox ---------- */
-
-[data-theme="brutal"] .forward-preview,
-[data-theme="brutal"] .forward-option {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-}
-
-[data-theme="brutal"] .lightbox-preview,
-[data-theme="brutal"] .lightbox-previews {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-}
-
-/* ---------- Admin ---------- */
-
-[data-theme="brutal"] .admin-bulk {
-  border: 2px solid var(--brutal-ink);
-  border-radius: 0;
-  background: var(--brutal-card);
-  box-shadow: var(--brutal-shadow-xs);
-}
-
+'''
 /* ---------- Narrow screens: same 2px borders, shorter hard shadows ---------- */
 
 @media (max-width: 600px) {
