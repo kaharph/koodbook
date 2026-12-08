@@ -115,6 +115,8 @@ try {
             PDO::ATTR_EMULATE_PREPARES => false,
         ]
     );
+    // Keep MySQL in the same timezone as PHP so relative timestamps match.
+    $pdo->exec("SET time_zone = '" . date('P') . "'");
 } catch (PDOException $e) {
     http_response_code(500);
     exit('Database connection failed. Check config.php and import database.sql.');

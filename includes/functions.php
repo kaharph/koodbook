@@ -2878,7 +2878,7 @@ function render_poll_html(array $post, ?array $viewer, bool $changing = false): 
                     <li class="poll-result<?= (int)$option['id'] === $state['mine'] ? ' is-mine' : '' ?>">
                         <span class="poll-result-bar" style="width: <?= $share ?>%"></span>
                         <span class="poll-result-line">
-                            <span class="poll-result-text"><?= e($option['option_text']) ?><?php if ((int)$option['id'] === $state['mine']): ?> <span class="poll-result-tag">Your vote</span><?php endif; ?></span>
+                            <span class="poll-result-text"><?= e($option['option_text']) ?><?php if ((int)$option['id'] === $state['mine']): ?> <span class="poll-result-tag">✓ Your vote</span><?php endif; ?></span>
                             <span class="poll-result-count"><?= $count ?> · <?= $share ?>%</span>
                         </span>
                     </li>

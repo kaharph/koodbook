@@ -1153,7 +1153,7 @@ mark {
   color: var(--green-dark);
 }
 
-.post-title { font-size: 18px; margin: 14px 0 6px; font-weight: 700; line-height: 1.35; }
+.post-title { font-size: 18px; margin: 14px 0 6px; font-weight: 700; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; }
 .title-link { color: var(--charcoal); text-decoration: none; }
 .title-link:hover { color: var(--green-forest); }
 /* A link that wraps a whole card or row: no underline on its contents. */
@@ -1408,8 +1408,9 @@ body.no-scroll { overflow: hidden; }
 .poll-cancel { display: inline-block; margin-top: 8px; }
 .poll-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .poll-result { position: relative; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); overflow: hidden; }
-.poll-result.is-mine { border-color: var(--green-forest); }
+.poll-result.is-mine { border-color: var(--green-forest); background: rgba(46, 125, 86, 0.06); }
 .poll-result-bar { position: absolute; inset: 0 auto 0 0; display: block; background: rgba(46, 125, 86, 0.14); }
+.poll-result.is-mine .poll-result-bar { background: rgba(46, 125, 86, 0.28); }
 .poll-result-line { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
 .poll-result-count { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .poll-result.is-mine .poll-result-count { color: var(--green-forest); }
