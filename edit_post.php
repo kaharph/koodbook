@@ -8,6 +8,15 @@ $post = require_post_owner($pdo, $id, (int)$user['id']);
 
 $categories = $pdo->query('SELECT id, category_name FROM categories ORDER BY category_name')->fetchAll();
 $existingTags = post_tags_string($pdo, $id);
+$existingPollOptions = [];
+$existingPollEndsAt = $post['poll_ends_at'] ?? '';
+if ($post['post_type'] === 'poll') {
+    $poStmt = $pdo->prepare('SELECT option_text FROM poll_options WHERE post_id = ? ORDER BY position ASC, id ASC');
+    $poStmt->execute([$id]);
+    $existingPollOptions = $poStmt->fetchAll(PDO::FETCH_COLUMN);
+}
+// Pad to at least 2 rows for editing
+while (count($existingPollOptions) < 2) $existingPollOptions[] = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
@@ -20,8 +29,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $repositoryUrl = validate_url($_POST['repository_url'] ?? '');
     $demoUrl = validate_url($_POST['demo_url'] ?? '');
     $tags = trim((string)($_POST['tags'] ?? ''));
+    $pollOptions = array_values(array_filter(array_map(
+        static fn($option): string => trim((string)$option),
+        (array)($_POST['poll_option'] ?? [])
+    ), static fn(string $option): bool => $option !== ''));
+    $pollEndsRaw = trim((string)($_POST['poll_ends_at'] ?? ''));
 
-    $allowedTypes = ['discussion', 'question', 'snippet', 'project'];
+    $allowedTypes = ['discussion', 'question', 'snippet', 'project', 'poll'];
     if (!in_array($postType, $allowedTypes, true)) $postType = 'discussion';
 
     // Validate
@@ -39,6 +53,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'project':
             if ($title === '' || mb_strlen($title) > 160) $err = 'Project title required (max 160).';
             elseif ($content === '' || mb_strlen($content) > 10000) $err = 'Description required (max 10,000).';
+            break;
+        case 'poll':
+            if ($title === '' || mb_strlen($title) > 160) $err = 'A poll needs a question (max 160).';
+            elseif (mb_strlen($content) > 10000) $err = 'Poll details too long (max 10,000).';
+            elseif (count($pollOptions) < 2 || count($pollOptions) > 6) $err = 'A poll needs between 2 and 6 options.';
+            else {
+                foreach ($pollOptions as $pollOption) {
+                    if (mb_strlen($pollOption) > 120) { $err = 'Poll options can be at most 120 characters.'; break; }
+                }
+                if ($err === '' && count(array_unique($pollOptions)) !== count($pollOptions)) $err = 'Poll options have to be different from each other.';
+                if ($err === '' && $pollEndsRaw !== '') {
+                    $pollEndsTime = strtotime($pollEndsRaw . ' 23:59:59');
+                    if ($pollEndsTime === false) $err = 'That poll end date is not valid.';
+                    elseif ($pollEndsTime <= time()) $err = 'A poll has to end in the future.';
+                }
+            }
             break;
         default:
             if ($content === '' || mb_strlen($content) > 10000) $err = 'Content required (max 10,000).';
@@ -84,6 +114,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $vals[] = null;
             $vals[] = null;
         }
+        if ($postType === 'poll') {
+            $pollEndsAt = $pollEndsRaw !== '' ? date('Y-m-d H:i:s', strtotime($pollEndsRaw . ' 23:59:59')) : null;
+            $fields[] = 'poll_ends_at = ?';
+            $vals[] = $pollEndsAt;
+        } else {
+            $fields[] = 'poll_ends_at = ?';
+            $vals[] = null;
+        }
 
         $vals[] = $id;
         $vals[] = $user['id'];
@@ -93,6 +131,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Sync tags
         sync_post_tags($pdo, $id, $tags);
+
+        // Replace poll options when editing a poll, but only while no votes
+        // exist, so existing votes are not orphaned.
+        if ($postType === 'poll' && count($pollOptions) >= 2) {
+            $vcStmt = $pdo->prepare('SELECT COUNT(*) FROM poll_votes WHERE post_id = ?');
+            $vcStmt->execute([$id]);
+            $hasVotes = (int)$vcStmt->fetchColumn() > 0;
+            if (!$hasVotes) {
+                $pdo->prepare('DELETE FROM poll_options WHERE post_id = ?')->execute([$id]);
+                $optionStmt = $pdo->prepare('INSERT INTO poll_options (post_id, option_text, position) VALUES (?, ?, ?)');
+                foreach ($pollOptions as $position => $pollOption) {
+                    $optionStmt->execute([$id, $pollOption, $position]);
+                }
+            }
+        }
 
         flash('Post updated.');
         redirect('post.php?id=' . $id);
@@ -113,7 +166,7 @@ require __DIR__ . '/includes/header.php';
     <input type="hidden" name="post_id" value="<?= $id ?>">
 
     <label>Title<input name="title" maxlength="160" value="<?= e($post['title'] ?? '') ?>"></label>
-    <label>Content<textarea name="content" maxlength="10000" required data-mention-input><?= e($post['content']) ?></textarea></label>
+    <label>Content<textarea name="content" maxlength="10000" data-mention-input <?= $post['post_type'] === 'poll' || $post['post_type'] === 'snippet' ? '' : 'required' ?>><?= e($post['content']) ?></textarea></label>
 
     <label>Post type
         <select name="post_type">
@@ -121,6 +174,7 @@ require __DIR__ . '/includes/header.php';
             <option value="question" <?= $post['post_type'] === 'question' ? 'selected' : '' ?>>Question</option>
             <option value="snippet" <?= $post['post_type'] === 'snippet' ? 'selected' : '' ?>>Code Snippet</option>
             <option value="project" <?= $post['post_type'] === 'project' ? 'selected' : '' ?>>Project Showcase</option>
+            <option value="poll" <?= $post['post_type'] === 'poll' ? 'selected' : '' ?>>Poll</option>
         </select>
     </label>
 
@@ -142,6 +196,26 @@ require __DIR__ . '/includes/header.php';
     <div class="field-group" data-for-type="project" <?= $post['post_type'] === 'project' ? '' : 'hidden' ?>>
         <label>Repository URL<input name="repository_url" maxlength="255" value="<?= e($post['repository_url'] ?? '') ?>" placeholder="https://github.com/..."></label>
         <label>Live demo URL<input name="demo_url" maxlength="255" value="<?= e($post['demo_url'] ?? '') ?>" placeholder="https://..."></label>
+    </div>
+
+    <!-- Poll-specific fields -->
+    <div class="field-group" data-for-type="poll" <?= $post['post_type'] === 'poll' ? '' : 'hidden' ?>>
+        <div class="poll-editor" data-poll-editor>
+            <span class="composer-field-label">Poll options</span>
+            <div class="poll-option-list" data-poll-options>
+                <?php foreach ($existingPollOptions as $pollIndex => $pollOption): ?>
+                    <div class="poll-option-input">
+                        <input type="text" name="poll_option[]" maxlength="120" value="<?= e($pollOption) ?>" placeholder="Option <?= $pollIndex + 1 ?>" aria-label="Poll option <?= $pollIndex + 1 ?>">
+                        <button class="poll-option-remove" type="button" data-poll-remove aria-label="Remove option" title="Remove option" hidden><?= icon('close') ?></button>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <button class="more-link poll-add" type="button" data-poll-add><?= icon('plus') ?> Add option</button>
+            <small class="muted poll-hint">2 to 6 options · one choice each · results appear after voting</small>
+        </div>
+        <label>Poll ends (optional)
+            <input type="date" name="poll_ends_at" id="composer-poll-ends" value="<?= e($existingPollEndsAt ? date('Y-m-d', strtotime($existingPollEndsAt)) : '') ?>">
+        </label>
     </div>
 
     <label>Tags (comma-separated)<input name="tags" maxlength="500" value="<?= e($existingTags) ?>" placeholder="php, laravel, mysql"></label>
