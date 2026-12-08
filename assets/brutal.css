@@ -1043,7 +1043,9 @@
 
 [data-theme="brutal"] .message-icon-button,
 [data-theme="brutal"] .emoji-toggle,
-[data-theme="brutal"] .gif-toggle {
+[data-theme="brutal"] .gif-toggle,
+[data-theme="brutal"] .composer-icon,
+[data-theme="brutal"] .composer-toolbar .upload-add {
   border: 2px solid var(--brutal-ink);
   border-radius: 0;
   background: var(--brutal-card);
@@ -1056,7 +1058,12 @@
 [data-theme="brutal"] .emoji-toggle[aria-expanded="true"],
 [data-theme="brutal"] .gif-toggle:hover,
 [data-theme="brutal"] .gif-toggle:focus-visible,
-[data-theme="brutal"] .gif-toggle[aria-expanded="true"] {
+[data-theme="brutal"] .gif-toggle[aria-expanded="true"],
+[data-theme="brutal"] .composer-icon:hover,
+[data-theme="brutal"] .composer-icon:focus-visible,
+[data-theme="brutal"] .composer-icon[aria-expanded="true"],
+[data-theme="brutal"] .composer-toolbar .upload-add:hover,
+[data-theme="brutal"] .composer-toolbar .upload-add:focus-within {
   border-color: var(--brutal-ink);
   background: var(--brutal-yellow);
   color: var(--brutal-on-accent);
