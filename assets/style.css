@@ -774,17 +774,16 @@ a:focus-visible { outline: 2px solid var(--green-forest); outline-offset: 2px; b
 .composer-extra .composer-field { flex: 1 1 220px; }
 .composer-extra input[type=text] {
   width: 100%;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
-  border-radius: 0;
-  padding: 6px 0;
+  border: 1px solid var(--border);
+  background: var(--ivory);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
   font: inherit;
   font-size: 13.5px;
   color: var(--charcoal);
 }
 .composer-extra input[type=text]::placeholder { color: var(--muted); }
-.composer-extra input[type=text]:focus { outline: none; border-bottom-color: var(--border); }
+.composer-extra input[type=text]:focus { outline: none; border-color: var(--green-forest); background: var(--white); }
 
 .composer-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 6px 0 0 52px; }
 /* The dialog's cancel button only appears once there is something to discard. */
