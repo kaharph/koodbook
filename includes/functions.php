@@ -2414,6 +2414,9 @@ function message_gif_url(string $body): ?string
 function message_preview_text(string $body, bool $hasAttachment = false): string
 {
     $body = trim($body);
+    // A finished call reads as a call, never as its stored marker line.
+    $call = call_log_data($body);
+    if ($call !== null) return call_log_snippet($call);
     if ($body === '') {
         return $hasAttachment ? 'Attachment' : '';
     }
