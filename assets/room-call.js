@@ -357,20 +357,25 @@ document.addEventListener('DOMContentLoaded', () => {
     flags.textContent = parts.join(' · ');
     row.appendChild(flags);
 
-    // The host can ask anybody to mute, or remove them from the call.
+    // The host can mute or unmute anybody, or remove them from the call.
     if (joined && hostId === myId && !person.mine) {
       const actions = document.createElement('span');
       actions.className = 'room-call-person-actions';
-      if (!person.muted) {
-        const mute = document.createElement('button');
-        mute.type = 'button';
-        mute.className = 'room-call-person-action';
+      const mute = document.createElement('button');
+      mute.type = 'button';
+      mute.className = 'room-call-person-action';
+      if (person.muted) {
+        mute.dataset.unmutePeer = String(person.id);
+        mute.textContent = 'Unmute';
+        mute.title = 'Unmute ' + person.name;
+        mute.setAttribute('aria-label', 'Unmute ' + person.name);
+      } else {
         mute.dataset.mutePeer = String(person.id);
         mute.textContent = 'Mute';
         mute.title = 'Mute ' + person.name;
         mute.setAttribute('aria-label', 'Mute ' + person.name);
-        actions.appendChild(mute);
       }
+      actions.appendChild(mute);
       const kick = document.createElement('button');
       kick.type = 'button';
       kick.className = 'room-call-person-action';
@@ -706,6 +711,11 @@ document.addEventListener('DOMContentLoaded', () => {
       hostAction('kick', Number(kick.dataset.kickPeer));
       return;
     }
+    const unmute = event.target.closest('[data-unmute-peer]');
+    if (unmute) {
+      hostAction('unmute', Number(unmute.dataset.unmutePeer));
+      return;
+    }
     const mute = event.target.closest('[data-mute-peer]');
     if (mute) hostAction('mute', Number(mute.dataset.mutePeer));
   });
@@ -771,6 +781,13 @@ document.addEventListener('DOMContentLoaded', () => {
       setMuted(true);
       sendState();
       announce('The host muted your microphone');
+      return;
+    }
+    if (data.action === 'unmute') {
+      if (Number(data.peer_id) !== myId) return;
+      setMuted(false);
+      sendState();
+      announce('The host turned your microphone back on');
       return;
     }
     if (data.action === 'kicked') {

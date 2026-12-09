@@ -366,7 +366,7 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
         $conversationId = (int)($data['conversation_id'] ?? 0);
         $action = (string)($data['action'] ?? '');
         if ($conversationId <= 0
-            || !in_array($action, ['join', 'leave', 'signal', 'state', 'mute', 'kick'], true)) return;
+            || !in_array($action, ['join', 'leave', 'signal', 'state', 'mute', 'unmute', 'kick'], true)) return;
         if (!ws_db(fn(PDO $pdo) => is_project_room_member($pdo, $conversationId, $userId))) {
             ws_send($clients, $clientId, ['type' => 'error', 'message' => 'You are not a member of this conversation.']);
             return;
@@ -464,9 +464,9 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
         }
 
         // Host controls. Only the member who started the call may ask somebody
-        // to mute, or remove them from it.
+        // to mute or unmute, or remove them from it.
         $hostId = (int)($roomCallInfo[$conversationId]['host'] ?? 0);
-        if ($action === 'mute' || $action === 'kick') {
+        if ($action === 'mute' || $action === 'unmute' || $action === 'kick') {
             $target = (int)($data['peer_id'] ?? 0);
             if ($hostId !== $userId || $target <= 0 || $target === $userId) {
                 ws_send($clients, $clientId, [
@@ -476,19 +476,19 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
                 return;
             }
             if (!isset($roomCalls[$conversationId][$target])) return;
-            if ($action === 'mute') {
+            if ($action === 'mute' || $action === 'unmute') {
                 foreach ($clients as $otherId => $other) {
                     if ((int)($other['user_id'] ?? 0) === $target) {
                         ws_send($clients, $otherId, [
                             'type' => 'room_call',
-                            'action' => 'mute',
+                            'action' => $action,
                             'conversation_id' => $conversationId,
                             'peer_id' => $target,
                             'by' => $userId,
                         ]);
                     }
                 }
-                ws_log("room_call host {$userId} muted {$target} in {$conversationId}");
+                ws_log("room_call host {$userId} {$action}d {$target} in {$conversationId}");
                 return;
             }
             // Kick: drop the member from the call, then tell both sides.
