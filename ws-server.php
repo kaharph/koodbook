@@ -314,7 +314,7 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
     if ($type === 'room_call') {
         $conversationId = (int)($data['conversation_id'] ?? 0);
         $action = (string)($data['action'] ?? '');
-        if ($conversationId <= 0 || !in_array($action, ['join', 'leave', 'signal'], true)) return;
+        if ($conversationId <= 0 || !in_array($action, ['join', 'leave', 'signal', 'state'], true)) return;
         if (!ws_db(fn(PDO $pdo) => is_project_room_member($pdo, $conversationId, $userId))) {
             ws_send($clients, $clientId, ['type' => 'error', 'message' => 'You are not a member of this conversation.']);
             return;
@@ -360,6 +360,37 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
             $clients[$clientId]['room_call'] = 0;
             ws_room_call_leave($clients, $roomCalls, $conversationId, $userId);
             ws_log("room_call leave {$conversationId} by {$userId}");
+            return;
+        }
+
+        // A member reports that their microphone or camera changed. Only
+        // people inside the call hear it, and nothing else is sent.
+        if ($action === 'state') {
+            if (!isset($roomCalls[$conversationId][$userId])) return;
+            $to = (int)($data['to'] ?? 0);
+            $outgoing = [
+                'type' => 'room_call',
+                'action' => 'state',
+                'conversation_id' => $conversationId,
+                'from' => $userId,
+                'payload' => [
+                    'muted' => !empty($data['payload']['muted']),
+                    'camera' => !empty($data['payload']['camera']),
+                ],
+            ];
+            $sentTo = 0;
+            foreach ($roomCalls[$conversationId] as $peerId => $peerName) {
+                if ((int)$peerId === $userId) continue;
+                if ($to > 0 && (int)$peerId !== $to) continue;
+                foreach ($clients as $otherId => $other) {
+                    if ((int)($other['user_id'] ?? 0) === (int)$peerId) {
+                        ws_send($clients, $otherId, $outgoing);
+                        $sentTo++;
+                    }
+                }
+            }
+            ws_log("room_call state {$conversationId} from {$userId} (muted=" . ($outgoing['payload']['muted'] ? '1' : '0')
+                . ', camera=' . ($outgoing['payload']['camera'] ? '1' : '0') . ") to {$sentTo} peer(s)");
             return;
         }
 

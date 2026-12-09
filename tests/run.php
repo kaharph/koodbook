@@ -2081,8 +2081,9 @@ try {
     // The group video call: a start button and a tile grid for the members.
     t_assert(str_contains($roomPage['body'], 'data-room-call-start')
         && str_contains($roomPage['body'], 'data-room-call-grid')
+        && str_contains($roomPage['body'], 'data-room-call-close')
         && str_contains($roomPage['body'], 'assets/room-call.js'),
-        'a room member sees the group video call button and its panel');
+        'a room member sees the group video call button, its panel and a close button');
     t_assert(str_contains($roomPage['body'], '"iceServers"') && str_contains($roomPage['body'], '"callLimit"'),
         'the room page hands the call its ICE servers and member limit');
     $roomsPage = t_request($baseUrl . '/rooms.php', [], $tmpCookie);

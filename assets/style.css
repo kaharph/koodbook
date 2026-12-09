@@ -2533,11 +2533,21 @@ summary:focus-visible,
 .room-call-head h2 { margin: 0; font-size: 16px; }
 .room-call-status { font-size: 12.5px; color: var(--muted); }
 .room-call-status.is-error { color: var(--danger); font-weight: 600; }
+.room-call-close { padding: 3px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--white); color: var(--charcoal); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.room-call-close:hover, .room-call-close:focus-visible { border-color: var(--danger); color: var(--danger); }
+.room-call-close[hidden] { display: none; }
 .room-call-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .room-call-tile { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius); background: #101a15; }
 .room-call-tile video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .room-call-tile.is-local video { transform: scaleX(-1); }
-.room-call-tile.is-off video { filter: grayscale(1) brightness(0.4); }
+/* Camera off: the picture is replaced by the member's initial, never a frozen frame. */
+.room-call-tile.is-camera-off video { visibility: hidden; }
+.room-call-avatar { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: #16241d; color: #fff; font-size: 30px; font-weight: 700; text-transform: uppercase; }
+.room-call-tile.is-camera-off .room-call-avatar { display: flex; }
+.room-call-flags { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+.room-call-flags span { display: none; padding: 2px 7px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 11px; font-weight: 600; }
+.room-call-tile.is-muted [data-flag-muted],
+.room-call-tile.is-camera-off [data-flag-camera] { display: inline-block; }
 .room-call-name { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 2px 8px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-call-bar { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .room-call-bar svg { width: 15px; height: 15px; }

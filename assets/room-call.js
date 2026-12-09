@@ -1,4 +1,4 @@
-// Koodbook group video calls inside a project room.
+// Koodbook group video calls inside a project room or a group chat.
 // Signaling runs over the chat WebSocket that assets/room.js keeps open, so no
 // second connection is opened. Audio and video travel peer-to-peer: every
 // member connects to every other member (a mesh), which works without a media
@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const grid = panel.querySelector('[data-room-call-grid]');
   const statusEl = panel.querySelector('[data-room-call-status]');
+  const closeButton = panel.querySelector('[data-room-call-close]');
   const muteButton = panel.querySelector('[data-room-call-mute]');
   const cameraButton = panel.querySelector('[data-room-call-camera]');
   const leaveButton = panel.querySelector('[data-room-call-leave]');
@@ -36,9 +37,9 @@ document.addEventListener('DOMContentLoaded', () => {
     : [{ urls: ['stun:stun.l.google.com:19302'] }];
   const limit = Number(config.callLimit) || 6;
 
-  const peers = new Map(); // peer id -> { pc, name, tile, video, pending, remoteSet }
+  const peers = new Map(); // peer id -> { pc, name, view, pending, remoteSet, state }
   let localStream = null;
-  let localTile = null;
+  let localView = null;
   let joined = false;
   let muted = false;
   let cameraOn = true;
@@ -52,12 +53,11 @@ document.addEventListener('DOMContentLoaded', () => {
     statusEl.classList.toggle('is-error', !!isError);
   }
 
-  // Room-level note (the line under the composer), used when the panel closes.
-  function setRoomStatus(text, isError = false) {
-    const status = document.querySelector('[data-connection-status]');
-    if (!status) return;
-    status.textContent = text;
-    status.dataset.state = isError ? 'error' : 'online';
+  function showPanel() {
+    panel.hidden = false;
+    render();
+    // A small panel can open below the fold; pull it into view.
+    if (typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ block: 'nearest' });
   }
 
   function paintStatus() {
@@ -73,6 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
       muteButton.setAttribute('aria-pressed', muted ? 'true' : 'false');
       muteButton.title = muted ? 'Unmute microphone' : 'Mute microphone';
       muteButton.setAttribute('aria-label', muteButton.title);
+      muteButton.hidden = !inCall;
     }
     if (cameraButton) {
       cameraButton.classList.toggle('is-off', !cameraOn);
@@ -81,13 +82,13 @@ document.addEventListener('DOMContentLoaded', () => {
       cameraButton.setAttribute('aria-label', cameraButton.title);
       cameraButton.hidden = !inCall || !localStream || localStream.getVideoTracks().length === 0;
     }
-    if (muteButton) muteButton.hidden = !inCall;
     if (leaveButton) leaveButton.hidden = !inCall;
+    if (closeButton) closeButton.hidden = inCall;
     if (micOnIcon) micOnIcon.hidden = muted;
     if (micOffIcon) micOffIcon.hidden = !muted;
     if (cameraOnIcon) cameraOnIcon.hidden = !cameraOn;
     if (cameraOffIcon) cameraOffIcon.hidden = cameraOn;
-    if (localTile) localTile.classList.toggle('is-off', !cameraOn);
+    paintTile(localView, { muted, camera: cameraOn });
   }
 
   /* ---------- media ---------- */
@@ -106,7 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (name === 'NotReadableError') {
       return 'The camera or microphone is already in use by another app.';
     }
-    return 'Camera and microphone could not be started.';
+    return 'Camera and microphone could not be started. Try again.';
   }
 
   async function getMedia() {
@@ -124,21 +125,50 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- tiles ---------- */
 
+  // Every tile shows who it belongs to. When that person turns the camera off
+  // the picture is replaced by their initial, and a badge names each state, so
+  // a frozen black frame is never left without an explanation.
+  function paintTile(view, state) {
+    if (!view) return;
+    view.tile.classList.toggle('is-muted', !!(state && state.muted));
+    view.tile.classList.toggle('is-camera-off', !!(state && state.camera === false));
+  }
+
   function createTile(id, name, mine) {
     const tile = document.createElement('div');
     tile.className = 'room-call-tile' + (mine ? ' is-local' : '');
     tile.dataset.peerId = String(id);
+
     const video = document.createElement('video');
     video.autoplay = true;
     video.playsInline = true;
     video.muted = !!mine;
     tile.appendChild(video);
+
+    const avatar = document.createElement('span');
+    avatar.className = 'room-call-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = (name || 'Member').trim().charAt(0).toUpperCase() || '?';
+    tile.appendChild(avatar);
+
+    const flags = document.createElement('span');
+    flags.className = 'room-call-flags';
+    const flagMuted = document.createElement('span');
+    flagMuted.dataset.flagMuted = '';
+    flagMuted.textContent = 'Muted';
+    const flagCamera = document.createElement('span');
+    flagCamera.dataset.flagCamera = '';
+    flagCamera.textContent = 'Camera off';
+    flags.append(flagMuted, flagCamera);
+    tile.appendChild(flags);
+
     const label = document.createElement('span');
     label.className = 'room-call-name';
     label.textContent = name || 'Member';
     tile.appendChild(label);
+
     if (grid) grid.appendChild(tile);
-    return { tile, video, label };
+    return { tile, video, label, avatar };
   }
 
   /* ---------- peer connections ---------- */
@@ -153,12 +183,27 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Tell the other members about this microphone and camera. Sent to one member
+  // when they join, to everyone when this member changes a track.
+  function sendState(to = 0) {
+    if (!joined) return;
+    const payload = {
+      type: 'room_call',
+      action: 'state',
+      conversation_id: conversationId,
+      payload: { muted, camera: cameraOn },
+    };
+    if (to > 0) payload.to = to;
+    live.send(payload);
+  }
+
   function createPeer(id, name) {
     const existing = peers.get(id);
     if (existing) {
       if (name && existing.name === 'Member') {
         existing.name = name;
-        existing.label.textContent = name;
+        existing.view.label.textContent = name;
+        existing.view.avatar.textContent = name.trim().charAt(0).toUpperCase() || '?';
       }
       return existing;
     }
@@ -167,13 +212,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const entry = {
       pc,
       name: name || 'Member',
-      tile: view.tile,
-      label: view.label,
-      video: view.video,
+      view,
       pending: [],
       remoteSet: false,
+      state: { muted: false, camera: true },
     };
     peers.set(id, entry);
+    paintTile(view, entry.state);
 
     if (localStream) {
       localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
@@ -211,8 +256,8 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch {
       // already closed
     }
-    if (entry.video) entry.video.srcObject = null;
-    if (entry.tile) entry.tile.remove();
+    if (entry.view.video) entry.view.video.srcObject = null;
+    entry.view.tile.remove();
     paintStatus();
     render();
   }
@@ -257,6 +302,8 @@ document.addEventListener('DOMContentLoaded', () => {
             kind: 'answer',
             sdp: entry.pc.localDescription ? entry.pc.localDescription.sdp : answer.sdp,
           });
+          // The new member cannot know this seat's state yet.
+          sendState(from);
         }
       } catch {
         removePeer(from);
@@ -290,7 +337,7 @@ document.addEventListener('DOMContentLoaded', () => {
     stopWatchdog();
     watchdog = setInterval(() => {
       if (joined && !live.isLive()) {
-        leave('The live connection dropped, so the call ended.');
+        endCall('The live connection dropped, so the call ended.');
       }
     }, 5000);
   }
@@ -300,41 +347,9 @@ document.addEventListener('DOMContentLoaded', () => {
     watchdog = null;
   }
 
-  async function start() {
-    if (joined) return;
-    if (!live.isLive()) {
-      setRoomStatus('A video call needs the live connection. Wait until the room shows "Live" and try again.', true);
-      return;
-    }
-    if (!window.isSecureContext || !navigator.mediaDevices) {
-      setRoomStatus('Video calls need HTTPS (or localhost). Open the site over https:// and try again.', true);
-      return;
-    }
-
-    panel.hidden = false;
-    setStatus('Allow camera and microphone if the browser asks…');
-    try {
-      localStream = await getMedia();
-    } catch (error) {
-      panel.hidden = true;
-      setRoomStatus(mediaErrorText(error), true);
-      return;
-    }
-
-    muted = false;
-    cameraOn = localStream.getVideoTracks().length > 0;
-    const view = createTile(myId, 'You', true);
-    view.video.srcObject = localStream;
-    view.video.play().catch(() => { /* local preview */ });
-    localTile = view.tile;
-    joined = true;
-    render();
-    setStatus('Joining the call…');
-    live.send({ type: 'room_call', action: 'join', conversation_id: conversationId });
-    startWatchdog();
-  }
-
-  function leave(note = '') {
+  // Close everything that belongs to a call. The panel is left alone, so a
+  // failure can keep it open and explain what happened.
+  function teardown() {
     if (joined) {
       live.send({ type: 'room_call', action: 'leave', conversation_id: conversationId });
     }
@@ -346,17 +361,68 @@ document.addEventListener('DOMContentLoaded', () => {
       localStream.getTracks().forEach((track) => track.stop());
       localStream = null;
     }
-    if (localTile) {
-      localTile.remove();
-      localTile = null;
+    if (localView) {
+      localView.tile.remove();
+      localView = null;
     }
     if (grid) grid.replaceChildren();
     muted = false;
     cameraOn = true;
+  }
+
+  // The call could not start or had to stop: say why, in the panel itself.
+  function endCall(message) {
+    teardown();
+    showPanel();
+    setStatus(message, true);
     render();
+  }
+
+  function closePanel() {
+    teardown();
     panel.hidden = true;
     setStatus('');
-    if (note) setRoomStatus(note, true);
+    render();
+  }
+
+  async function start() {
+    if (joined) return;
+    if (!live.isLive()) {
+      showPanel();
+      setStatus('The live connection is not ready. Wait until the chat shows "Live" and try again.', true);
+      return;
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices) {
+      showPanel();
+      setStatus('Video calls need HTTPS (or localhost). Open the site over https:// and try again.', true);
+      return;
+    }
+
+    showPanel();
+    setStatus('Allow camera and microphone if the browser asks…');
+    try {
+      localStream = await getMedia();
+    } catch (error) {
+      setStatus(mediaErrorText(error), true);
+      render();
+      return;
+    }
+    if (!localStream || !localStream.getTracks().length) {
+      setStatus('No camera or microphone was found on this device.', true);
+      render();
+      return;
+    }
+
+    muted = false;
+    cameraOn = localStream.getVideoTracks().length > 0;
+    localView = createTile(myId, 'You', true);
+    localView.video.srcObject = localStream;
+    localView.video.play().catch(() => { /* local preview */ });
+    joined = true;
+    render();
+    setStatus('Joining the call…');
+    live.send({ type: 'room_call', action: 'join', conversation_id: conversationId });
+    startWatchdog();
   }
 
   /* ---------- controls ---------- */
@@ -366,6 +432,7 @@ document.addEventListener('DOMContentLoaded', () => {
     muted = !muted;
     localStream.getAudioTracks().forEach((track) => { track.enabled = !muted; });
     render();
+    sendState();
   }
 
   function toggleCamera() {
@@ -375,6 +442,7 @@ document.addEventListener('DOMContentLoaded', () => {
     cameraOn = !cameraOn;
     tracks.forEach((track) => { track.enabled = cameraOn; });
     render();
+    sendState();
   }
 
   /* ---------- socket events ---------- */
@@ -386,13 +454,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (data.action === 'joined') {
       // The people already in the call answer; this browser offers to each.
       (data.peers || []).forEach((peer) => offerTo(Number(peer.id), peer.name));
+      sendState();
       paintStatus();
       return;
     }
     if (data.action === 'peer_joined') {
       const peer = data.peer || {};
       const id = Number(peer.id);
-      if (id && id !== myId) createPeer(id, peer.name);
+      if (id && id !== myId) {
+        createPeer(id, peer.name);
+        sendState(id);
+      }
       paintStatus();
       return;
     }
@@ -401,8 +473,18 @@ document.addEventListener('DOMContentLoaded', () => {
       paintStatus();
       return;
     }
+    if (data.action === 'state') {
+      const entry = peers.get(Number(data.from));
+      if (!entry) return;
+      entry.state = {
+        muted: !!(data.payload && data.payload.muted),
+        camera: !!(data.payload && data.payload.camera),
+      };
+      paintTile(entry.view, entry.state);
+      return;
+    }
     if (data.action === 'full') {
-      leave('The call is full (' + (data.limit || limit) + ' people). Try again when someone leaves.');
+      endCall('The call is full (' + (data.limit || limit) + ' people). Try again when someone leaves.');
       return;
     }
     if (data.action === 'signal') onSignal(data);
@@ -411,13 +493,14 @@ document.addEventListener('DOMContentLoaded', () => {
   startButton.addEventListener('click', start);
   if (muteButton) muteButton.addEventListener('click', toggleMute);
   if (cameraButton) cameraButton.addEventListener('click', toggleCamera);
-  if (leaveButton) leaveButton.addEventListener('click', () => leave());
+  if (leaveButton) leaveButton.addEventListener('click', () => closePanel());
+  if (closeButton) closeButton.addEventListener('click', closePanel);
   live.on(handle);
 
   window.addEventListener('offline', () => {
-    if (joined) leave('You went offline, so the call ended.');
+    if (joined) endCall('You went offline, so the call ended.');
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && joined && panel.contains(document.activeElement)) leave();
+    if (event.key === 'Escape' && !panel.hidden) closePanel();
   });
 });
