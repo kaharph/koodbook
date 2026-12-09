@@ -631,6 +631,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (data.type !== 'call') return;
 
+    // Another tab of this account answered, declined or ended the call. Stop
+    // ringing here so one answer wins everywhere.
+    if (data.action === 'answered_elsewhere'
+        || data.action === 'declined_elsewhere'
+        || data.action === 'ended_elsewhere') {
+      if (state !== RINGING) return;
+      if (data.call_id && data.call_id !== callId) return;
+      hangUp(data.action === 'answered_elsewhere' ? 'Answered in another tab.'
+        : data.action === 'declined_elsewhere' ? 'Declined in another tab.'
+        : 'The call ended before you answered.');
+      return;
+    }
+
     const from = Number(data.from) || 0;
     if (!from || from === myId) return;
     if (data.action === 'invite') {

@@ -652,6 +652,17 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
             ws_send($clients, $clientId, ['type' => 'error', 'message' => 'Calls are only available inside a direct conversation.']);
             return;
         }
+        // A second tab of the same person must not answer a call that another
+        // tab already answered. The first answer wins.
+        if ($action === 'accept' && isset($calls[$callId]) && (float)$calls[$callId]['answered_at'] > 0.0) {
+            ws_send($clients, $clientId, [
+                'type' => 'call',
+                'action' => 'answered_elsewhere',
+                'call_id' => $callId,
+            ]);
+            return;
+        }
+
         $outgoing = [
             'type' => 'call',
             'action' => $action,
@@ -702,6 +713,27 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
             ];
             if ($outgoing['payload']['candidate'] === '') return;
         }
+        // Quiet the other tabs. One answer is enough, a decline ends the ring
+        // everywhere, and a call that ends should stop ringing on every tab.
+        $quiet = null;
+        $quietUserId = 0;
+        if ($action === 'accept') {
+            $quiet = ['type' => 'call', 'action' => 'answered_elsewhere', 'call_id' => $callId];
+            $quietUserId = $userId;
+        } elseif ($action === 'decline') {
+            $quiet = ['type' => 'call', 'action' => 'declined_elsewhere', 'call_id' => $callId];
+            $quietUserId = $userId;
+        } elseif ($action === 'end') {
+            $quiet = ['type' => 'call', 'action' => 'ended_elsewhere', 'call_id' => $callId];
+            $quietUserId = $to;
+        }
+        if ($quiet !== null) {
+            foreach ($clients as $otherId => $other) {
+                if ($otherId === $clientId) continue;
+                if ((int)($other['user_id'] ?? 0) === $quietUserId) ws_send($clients, $otherId, $quiet);
+            }
+        }
+
         foreach ($clients as $otherId => $other) {
             if ((int)($other['user_id'] ?? 0) === $to) {
                 ws_send($clients, $otherId, $outgoing);
