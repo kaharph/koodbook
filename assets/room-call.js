@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const grid = panel.querySelector('[data-room-call-grid]');
   const statusEl = panel.querySelector('[data-room-call-status]');
   const closeButton = panel.querySelector('[data-room-call-close]');
+  const joinButton = panel.querySelector('[data-room-call-join]');
   const muteButton = panel.querySelector('[data-room-call-mute]');
   const cameraButton = panel.querySelector('[data-room-call-camera]');
   const leaveButton = panel.querySelector('[data-room-call-leave]');
@@ -50,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let localStream = null;
   let localView = null;
   let joined = false;
+  let invited = false;
   let muted = false;
   let cameraOn = true;
   let hostId = 0;
@@ -109,6 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
       cameraButton.hidden = !inCall || !localStream || localStream.getVideoTracks().length === 0;
     }
     if (leaveButton) leaveButton.hidden = !inCall;
+    if (joinButton) joinButton.hidden = inCall || !invited;
     if (closeButton) closeButton.hidden = inCall;
     if (micOnIcon) micOnIcon.hidden = muted;
     if (micOffIcon) micOffIcon.hidden = !muted;
@@ -666,6 +669,7 @@ document.addEventListener('DOMContentLoaded', () => {
     localView.video.play().catch(() => { /* local preview */ });
     startMonitor(myId, localStream);
     joined = true;
+    invited = false;
     render();
     setStatus('Joining the call…');
     live.send({ type: 'room_call', action: 'join', conversation_id: conversationId });
@@ -769,6 +773,34 @@ document.addEventListener('DOMContentLoaded', () => {
       render();
       return;
     }
+    if (data.action === 'status') {
+      // The answer to "is a call running here?", asked when the chat opens.
+      if (joined) return;
+      if (!data.active) {
+        if (invited) {
+          invited = false;
+          render();
+        }
+        return;
+      }
+      invited = true;
+      showPanel();
+      const names = Array.isArray(data.names) ? data.names.filter(Boolean) : [];
+      const who = names.length ? String(names[0]) : 'A member';
+      const count = Number(data.count) || names.length || 1;
+      setStatus(who + (count > 1 ? ' and ' + (count - 1) + ' more are' : ' is') + ' in the call.');
+      render();
+      return;
+    }
+    if (data.action === 'invite') {
+      // Somebody started a group call in this conversation.
+      if (joined) return;
+      invited = true;
+      showPanel();
+      setStatus((data.from_name || 'A member') + ' started a group video call.');
+      render();
+      return;
+    }
     if (data.action === 'host') {
       hostId = Number(data.peer_id) || 0;
       const entry = peers.get(hostId);
@@ -801,10 +833,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (data.action === 'signal') onSignal(data);
   }
 
+  // A member who opens this chat during a call must see the Join button, so ask
+  // the server for the call state as soon as the socket is live.
+  const statusTimer = setInterval(() => {
+    if (!live.isLive()) return;
+    clearInterval(statusTimer);
+    live.send({ type: 'room_call', action: 'status', conversation_id: conversationId });
+  }, 1200);
+
   startButton.addEventListener('click', start);
   if (muteButton) muteButton.addEventListener('click', toggleMute);
   if (cameraButton) cameraButton.addEventListener('click', toggleCamera);
-  if (leaveButton) leaveButton.addEventListener('click', () => closePanel());
+  if (joinButton) joinButton.addEventListener('click', start);
+  if (leaveButton) leaveButton.addEventListener('click', closePanel());
   if (closeButton) closeButton.addEventListener('click', closePanel);
   live.on(handle);
 

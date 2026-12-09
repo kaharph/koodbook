@@ -610,6 +610,48 @@ document.addEventListener('DOMContentLoaded', () => {
     render();
   }
 
+  /* ---------- group call notices ---------- */
+
+  // A group call started somewhere else. A member on another page gets a notice
+  // with a link into the conversation, so a group call is not missed.
+  function showGroupCallInvite(data) {
+    const roomEl = document.getElementById('room-config');
+    if (roomEl) {
+      try {
+        const room = JSON.parse(roomEl.textContent || '{}');
+        // This page shows the call panel for that very chat; it has its own button.
+        if (Number(room.conversationId) === Number(data.conversation_id)) return;
+      } catch { /* not this page's chat */ }
+    }
+    const previous = document.querySelector('[data-group-call-invite]');
+    if (previous) previous.remove();
+    let href = String(data.url || '');
+    try {
+      href = new URL(href, location.href).href;
+    } catch { /* keep the path as sent */ }
+    const toast = document.createElement('div');
+    toast.className = 'alert-toast alert';
+    toast.dataset.groupCallInvite = '';
+    toast.setAttribute('role', 'status');
+    const text = document.createElement('span');
+    text.className = 'alert-toast-text';
+    text.textContent = (data.from_name || 'A member') + ' started a group video call in '
+      + (data.title || 'a group chat') + '. ';
+    const link = document.createElement('a');
+    link.href = href;
+    link.textContent = 'Join the call';
+    text.appendChild(link);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'alert-toast-close';
+    close.setAttribute('aria-label', 'Dismiss this notice');
+    close.textContent = '\u00d7';
+    close.addEventListener('click', () => toast.remove());
+    toast.append(text, close);
+    document.body.appendChild(toast);
+    setTimeout(() => { toast.remove(); }, 30000);
+  }
+
   /* ---------- socket events ---------- */
 
   function handleSocket(data) {
@@ -627,6 +669,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (data.type === 'error') {
       if (data.message) setNote(data.message);
+      return;
+    }
+    if (data.type === 'room_call' && data.action === 'invite') {
+      showGroupCallInvite(data);
       return;
     }
     if (data.type !== 'call') return;

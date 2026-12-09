@@ -9,6 +9,7 @@
     <div class="room-call-head">
         <h2>Group video call</h2>
         <span class="room-call-status" data-room-call-status role="status" aria-live="polite">Starting…</span>
+        <button class="button button-small" type="button" data-room-call-join hidden title="Join the group video call">Join call</button>
         <button class="room-call-close" type="button" data-room-call-close hidden title="Close the call panel">Close</button>
     </div>
     <div class="room-call-body">

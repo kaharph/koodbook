@@ -167,6 +167,48 @@ function ws_room_call_broadcast(array &$clients, array $roomCalls, int $conversa
  * tab of the same account can hold the same seat, so the seat is only removed
  * after the last connection of that account left.
  */
+/** Tell the other members, wherever they are on the site, that a call started. */
+function ws_room_call_invite(array &$clients, array $roomCalls, int $conversationId, int $starterId, string $starterName): void {
+    $info = ws_db(function (PDO $pdo) use ($conversationId): array {
+        $members = $pdo->prepare('SELECT user_id FROM conversation_participants WHERE conversation_id = ?');
+        $members->execute([$conversationId]);
+        $row = $pdo->prepare('SELECT c.title, c.project_id, p.title AS project_title
+            FROM conversations c LEFT JOIN posts p ON p.id = c.project_id
+            WHERE c.id = ?');
+        $row->execute([$conversationId]);
+        return [
+            'members' => array_map('intval', $members->fetchAll(PDO::FETCH_COLUMN)),
+            'conversation' => $row->fetch() ?: [],
+        ];
+    });
+    if (!is_array($info) || empty($info['members'])) return;
+    $conversation = $info['conversation'];
+    $title = trim((string)($conversation['project_title'] ?? ''));
+    if ($title === '') $title = trim((string)($conversation['title'] ?? ''));
+    $url = !empty($conversation['project_id'])
+        ? 'room.php?id=' . (int)$conversation['project_id']
+        : 'messages.php?group=' . $conversationId;
+    $invite = [
+        'type' => 'room_call',
+        'action' => 'invite',
+        'conversation_id' => $conversationId,
+        'title' => $title !== '' ? $title : 'a group chat',
+        'from' => $starterId,
+        'from_name' => $starterName,
+        'url' => $url,
+    ];
+    $sent = 0;
+    foreach ($clients as $otherId => $other) {
+        $memberId = (int)($other['user_id'] ?? 0);
+        if ($memberId <= 0 || $memberId === $starterId) continue;
+        if (!in_array($memberId, $info['members'], true)) continue;
+        if (isset($roomCalls[$conversationId][$memberId])) continue;
+        ws_send($clients, $otherId, $invite);
+        $sent++;
+    }
+    ws_log("room_call invite {$conversationId} from {$starterId} to {$sent} connection(s)");
+}
+
 function ws_room_call_leave(array &$clients, array &$roomCalls, int $conversationId, int $userId, string $reason = ''): void {
     if (!isset($roomCalls[$conversationId][$userId])) return;
     foreach ($clients as $other) {
@@ -366,9 +408,24 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
         $conversationId = (int)($data['conversation_id'] ?? 0);
         $action = (string)($data['action'] ?? '');
         if ($conversationId <= 0
-            || !in_array($action, ['join', 'leave', 'signal', 'state', 'mute', 'unmute', 'kick'], true)) return;
+            || !in_array($action, ['join', 'leave', 'signal', 'state', 'mute', 'unmute', 'kick', 'status'], true)) return;
         if (!ws_db(fn(PDO $pdo) => is_project_room_member($pdo, $conversationId, $userId))) {
             ws_send($clients, $clientId, ['type' => 'error', 'message' => 'You are not a member of this conversation.']);
+            return;
+        }
+
+        // A member who opens the chat during a call asks whether one is running.
+        if ($action === 'status') {
+            $people = array_values($roomCalls[$conversationId] ?? []);
+            ws_send($clients, $clientId, [
+                'type' => 'room_call',
+                'action' => 'status',
+                'conversation_id' => $conversationId,
+                'active' => !empty($people),
+                'count' => count($people),
+                'names' => $people,
+                'host' => (int)($roomCallInfo[$conversationId]['host'] ?? 0),
+            ]);
             return;
         }
 
@@ -421,6 +478,11 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
                 'peer' => ['id' => $userId, 'name' => $name],
                 'host' => (int)($roomCallInfo[$conversationId]['host'] ?? $userId),
             ], $userId);
+            // A call that starts now: ask the other members to join, wherever
+            // they are on the site, so a group call is not missed.
+            if (count($users) === 0) {
+                ws_room_call_invite($clients, $roomCalls, $conversationId, $userId, $name);
+            }
             ws_log("room_call join {$conversationId} by {$userId}");
             return;
         }
