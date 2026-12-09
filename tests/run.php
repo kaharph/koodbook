@@ -2073,6 +2073,13 @@ try {
         'the room invite search form sits outside the message composer form');
     t_assert(str_contains($roomPage['body'], 'id="room-invite"') && str_contains($roomPage['body'], '#room-invite"'),
         'the invite search returns to the invite panel instead of the top of the page');
+    // The group video call: a start button and a tile grid for the members.
+    t_assert(str_contains($roomPage['body'], 'data-room-call-start')
+        && str_contains($roomPage['body'], 'data-room-call-grid')
+        && str_contains($roomPage['body'], 'assets/room-call.js'),
+        'a room member sees the group video call button and its panel');
+    t_assert(str_contains($roomPage['body'], '"iceServers"') && str_contains($roomPage['body'], '"callLimit"'),
+        'the room page hands the call its ICE servers and member limit');
     $roomsPage = t_request($baseUrl . '/rooms.php', [], $tmpCookie);
     t_assert($roomsPage['status'] === 200
         && str_contains($roomsPage['body'], 'Room invite regression')

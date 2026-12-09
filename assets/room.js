@@ -481,6 +481,10 @@ document.addEventListener('DOMContentLoaded', () => {
     pollTimer = setInterval(poll, interval);
   }
 
+  // Group calls (assets/room-call.js) signal over this same socket. The bridge
+  // below keeps the connection private to this file.
+  const callListeners = [];
+
   function sendSocket(payload) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
     // send() throws when the socket closes between the check and the call.
@@ -491,6 +495,16 @@ document.addEventListener('DOMContentLoaded', () => {
       return false;
     }
   }
+
+  // Bridge for the group call. It sends over this socket and reports when the
+  // socket is live, so room-call.js never opens a second connection.
+  window.KoodbookRoomLive = {
+    send: sendSocket,
+    isLive: () => authenticated && !!socket && socket.readyState === WebSocket.OPEN,
+    on: (listener) => {
+      if (typeof listener === 'function') callListeners.push(listener);
+    },
+  };
 
   /* ---------- delivery confirmation ---------- */
 
@@ -566,6 +580,16 @@ document.addEventListener('DOMContentLoaded', () => {
       // The quoted message was deleted while this reply was on its way.
       markDeleted(Number(data.message_id));
       setStatus('The message you replied to was deleted, so your reply was sent without the quote.', 'error');
+      return;
+    }
+    if (data.type === 'room_call') {
+      callListeners.forEach((listener) => {
+        try {
+          listener(data);
+        } catch {
+          // A broken listener must not stop the socket loop.
+        }
+      });
       return;
     }
     if (data.type === 'pong') {

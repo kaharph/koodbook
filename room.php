@@ -100,6 +100,10 @@ if ($room && $isMember) {
         'wsUrl' => ws_url(),
         'token' => ws_token_for_user($pdo, $userId),
         'tokenUrl' => url('ws_token.php'),
+        'userName' => (string)$user['name'],
+        'iceServers' => call_ice_servers(),
+        // Must match WS_ROOM_CALL_MAX in ws-server.php.
+        'callLimit' => 6,
         'pollUrl' => url('room_poll.php'),
         'lastMessageId' => $thread ? (int)end($thread)['id'] : 0,
     ];
@@ -130,6 +134,7 @@ require __DIR__ . '/includes/header.php';
             <?php endif; ?>
             <?php if ($isMember): ?>
                 <span class="room-count"><?= $memberCount ?> member<?= $memberCount === 1 ? '' : 's' ?></span>
+                <button class="button button-small" type="button" data-room-call-start title="Start a group video call"><?= icon('video') ?> <span>Video call</span></button>
                 <?php if (!$isOwner): ?>
                     <form action="<?= e(url('room_join.php')) ?>" method="post">
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
@@ -141,6 +146,21 @@ require __DIR__ . '/includes/header.php';
             <?php endif; ?>
         </div>
     </div>
+
+    <?php if ($isMember): ?>
+        <section class="card room-call" data-room-call hidden aria-label="Group video call">
+            <div class="room-call-head">
+                <h2>Group video call</h2>
+                <span class="room-call-status" data-room-call-status role="status" aria-live="polite">Starting…</span>
+            </div>
+            <div class="room-call-grid" data-room-call-grid></div>
+            <div class="room-call-bar">
+                <button class="button button-small button-secondary" type="button" data-room-call-mute aria-pressed="false" title="Mute microphone" aria-label="Mute microphone"><span data-icon-mic><?= icon('mic') ?></span><span data-icon-mic-off hidden><?= icon('mic-off') ?></span></button>
+                <button class="button button-small button-secondary" type="button" data-room-call-camera aria-pressed="false" title="Turn camera off" aria-label="Turn camera off"><span data-icon-video><?= icon('video') ?></span><span data-icon-video-off hidden><?= icon('video-off') ?></span></button>
+                <button class="button button-small room-call-leave" type="button" data-room-call-leave title="Leave the call"><?= icon('hangup') ?> <span>Leave call</span></button>
+            </div>
+        </section>
+    <?php endif; ?>
 
     <section class="card room-panel">
         <?php if (!$isMember): ?>
@@ -257,5 +277,6 @@ require __DIR__ . '/includes/header.php';
 <script src="<?= e(url('assets/message-actions.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/message-actions.js') ? (string)filemtime(__DIR__ . '/assets/message-actions.js') : '1') ?>" defer></script>
 <script src="<?= e(url('assets/chat-delivery.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/chat-delivery.js') ? (string)filemtime(__DIR__ . '/assets/chat-delivery.js') : '1') ?>" defer></script>
 <script src="<?= e(url('assets/room.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/room.js') ? (string)filemtime(__DIR__ . '/assets/room.js') : '1') ?>" defer></script>
+<script src="<?= e(url('assets/room-call.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/room-call.js') ? (string)filemtime(__DIR__ . '/assets/room-call.js') : '1') ?>" defer></script>
 <?php endif; ?>
 <?php require __DIR__ . '/includes/footer.php'; ?>

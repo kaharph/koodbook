@@ -23,6 +23,9 @@ require_once __DIR__ . '/includes/functions.php';
 
 // WebRTC offers/answers are larger than chat text, so allow room for an SDP.
 const WS_MAX_MESSAGE_BYTES = 65536;
+// A group call is a mesh (every member sends to every other member), so the
+// number of streams grows fast. Keep the room small enough to stay usable.
+const WS_ROOM_CALL_MAX = 6;
 
 $host = getenv('WS_HOST') ?: '127.0.0.1';
 $port = (int)(getenv('WS_PORT') ?: WS_PORT);
@@ -149,6 +152,39 @@ function ws_room_member_ids(int $conversationId): array {
     });
 }
 
+/** Send a room-call event to every member of a call, except one account. */
+function ws_room_call_broadcast(array &$clients, array $roomCalls, int $conversationId, array $payload, int $exceptUserId = 0): void {
+    foreach ($roomCalls[$conversationId] ?? [] as $userId => $name) {
+        if ((int)$userId === $exceptUserId) continue;
+        foreach ($clients as $otherId => $other) {
+            if ((int)($other['user_id'] ?? 0) === (int)$userId) ws_send($clients, $otherId, $payload);
+        }
+    }
+}
+
+/**
+ * Take an account out of a room call and tell the people still in it. Another
+ * tab of the same account can hold the same seat, so the seat is only removed
+ * after the last connection of that account left.
+ */
+function ws_room_call_leave(array &$clients, array &$roomCalls, int $conversationId, int $userId): void {
+    if (!isset($roomCalls[$conversationId][$userId])) return;
+    foreach ($clients as $other) {
+        if ((int)($other['user_id'] ?? 0) === $userId
+            && (int)($other['room_call'] ?? 0) === $conversationId) {
+            return;
+        }
+    }
+    unset($roomCalls[$conversationId][$userId]);
+    if (!$roomCalls[$conversationId]) unset($roomCalls[$conversationId]);
+    ws_room_call_broadcast($clients, $roomCalls, $conversationId, [
+        'type' => 'room_call',
+        'action' => 'peer_left',
+        'conversation_id' => $conversationId,
+        'peer_id' => $userId,
+    ]);
+}
+
 function ws_online_ids(array $clients): array {
     $ids = [];
     foreach ($clients as $client) {
@@ -160,8 +196,13 @@ function ws_online_ids(array $clients): array {
 function ws_close(array &$clients, int $clientId): void {
     if (!isset($clients[$clientId])) return;
     $userId = (int)($clients[$clientId]['user_id'] ?? 0);
+    $conversationId = (int)($clients[$clientId]['room_call'] ?? 0);
     @fclose($clients[$clientId]['socket']);
     unset($clients[$clientId]);
+    if ($conversationId > 0 && $userId > 0) {
+        global $roomCalls;
+        ws_room_call_leave($clients, $roomCalls, $conversationId, $userId);
+    }
     if ($userId > 0 && !in_array($userId, ws_online_ids($clients), true)) {
         foreach ($clients as $otherId => $other) {
             if (!empty($other['user_id'])) {
@@ -174,6 +215,7 @@ function ws_close(array &$clients, int $clientId): void {
 /* ---------- protocol ---------- */
 
 function ws_handle(array &$clients, int $clientId, string $payload, array &$calls): void {
+    global $roomCalls;
     $data = json_decode($payload, true);
     if (!is_array($data)) return;
     $type = (string)($data['type'] ?? '');
@@ -261,6 +303,96 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
                 && (int)($other['user_id'] ?? 0) !== $userId) {
                 ws_send($clients, $otherId, $typing);
             }
+        }
+        return;
+    }
+
+    // Group video call inside a project room or group chat. The socket only
+    // relays SDP and ICE candidates; audio and video flow peer-to-peer between
+    // the members in the call. Membership is checked on every event, so a
+    // stranger cannot join a call or receive its media.
+    if ($type === 'room_call') {
+        $conversationId = (int)($data['conversation_id'] ?? 0);
+        $action = (string)($data['action'] ?? '');
+        if ($conversationId <= 0 || !in_array($action, ['join', 'leave', 'signal'], true)) return;
+        if (!ws_db(fn(PDO $pdo) => is_project_room_member($pdo, $conversationId, $userId))) {
+            ws_send($clients, $clientId, ['type' => 'error', 'message' => 'You are not a member of this conversation.']);
+            return;
+        }
+
+        if ($action === 'join') {
+            $users = $roomCalls[$conversationId] ?? [];
+            if (!isset($users[$userId]) && count($users) >= WS_ROOM_CALL_MAX) {
+                ws_send($clients, $clientId, [
+                    'type' => 'room_call',
+                    'action' => 'full',
+                    'conversation_id' => $conversationId,
+                    'limit' => WS_ROOM_CALL_MAX,
+                ]);
+                return;
+            }
+            // The people already in the call answer; the new member offers.
+            $peers = [];
+            foreach ($users as $peerId => $peerName) {
+                if ((int)$peerId !== $userId) $peers[] = ['id' => (int)$peerId, 'name' => (string)$peerName];
+            }
+            $name = (string)($clients[$clientId]['name'] ?? 'Someone');
+            $roomCalls[$conversationId][$userId] = $name;
+            $clients[$clientId]['room_call'] = $conversationId;
+            ws_send($clients, $clientId, [
+                'type' => 'room_call',
+                'action' => 'joined',
+                'conversation_id' => $conversationId,
+                'peers' => $peers,
+                'limit' => WS_ROOM_CALL_MAX,
+            ]);
+            ws_room_call_broadcast($clients, $roomCalls, $conversationId, [
+                'type' => 'room_call',
+                'action' => 'peer_joined',
+                'conversation_id' => $conversationId,
+                'peer' => ['id' => $userId, 'name' => $name],
+            ], $userId);
+            ws_log("room_call join {$conversationId} by {$userId}");
+            return;
+        }
+
+        if ($action === 'leave') {
+            $clients[$clientId]['room_call'] = 0;
+            ws_room_call_leave($clients, $roomCalls, $conversationId, $userId);
+            ws_log("room_call leave {$conversationId} by {$userId}");
+            return;
+        }
+
+        // signal: an offer, an answer, or one ICE candidate, for one member.
+        $to = (int)($data['to'] ?? 0);
+        if ($to <= 0 || $to === $userId || !isset($roomCalls[$conversationId][$to])) return;
+        $payload = is_array($data['payload'] ?? null) ? $data['payload'] : [];
+        $kind = (string)($payload['kind'] ?? '');
+        $relay = ['kind' => $kind];
+        if ($kind === 'offer' || $kind === 'answer') {
+            $sdp = is_string($payload['sdp'] ?? null) ? substr($payload['sdp'], 0, 40000) : '';
+            if ($sdp === '') return;
+            $relay['sdp'] = $sdp;
+        } else {
+            $candidate = is_string($payload['candidate'] ?? null) ? substr($payload['candidate'], 0, 2000) : '';
+            if ($candidate === '') return;
+            $relay = [
+                'kind' => 'candidate',
+                'candidate' => $candidate,
+                'sdpMid' => is_string($payload['sdpMid'] ?? null) ? substr($payload['sdpMid'], 0, 64) : null,
+                'sdpMLineIndex' => isset($payload['sdpMLineIndex']) ? (int)$payload['sdpMLineIndex'] : null,
+            ];
+        }
+        $outgoing = [
+            'type' => 'room_call',
+            'action' => 'signal',
+            'conversation_id' => $conversationId,
+            'from' => $userId,
+            'from_name' => (string)($clients[$clientId]['name'] ?? 'Someone'),
+            'payload' => $relay,
+        ];
+        foreach ($clients as $otherId => $other) {
+            if ((int)($other['user_id'] ?? 0) === $to) ws_send($clients, $otherId, $outgoing);
         }
         return;
     }
@@ -499,6 +631,8 @@ ws_log("Koodbook WebSocket server listening on ws://{$host}:{$port}");
 $clients = [];
 // Live calls by call_id, so an accepted call can report its duration.
 $calls = [];
+// Live group calls: conversation id => [user id => name]. Read by ws_close().
+$roomCalls = [];
 $lastSweep = time();
 
 while (true) {
@@ -522,6 +656,7 @@ while (true) {
                     'handshaked' => false,
                     'user_id' => 0,
                     'post_id' => 0,
+                    'room_call' => 0,
                     'last_typing' => 0,
                     'last_seen' => time(),
                 ];
