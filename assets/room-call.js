@@ -39,6 +39,12 @@ document.addEventListener('DOMContentLoaded', () => {
     ? config.iceServers
     : [{ urls: ['stun:stun.l.google.com:19302'] }];
   const limit = Number(config.callLimit) || 6;
+  // A speaking dot must follow a voice, not a bump: it switches on above
+  // SPEAK_ON and off only below SPEAK_OFF, so it does not flicker. The browser
+  // already sends the sound quietly after its own audio processing, so a high
+  // level would never be reached.
+  const SPEAK_ON = 0.02;
+  const SPEAK_OFF = 0.008;
 
   const peers = new Map(); // peer id -> { pc, name, view, pending, remoteSet, state, speaking }
   let localStream = null;
@@ -181,6 +187,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function isSpeakingNow(id) {
+    const key = Number(id);
+    if (key === myId) return localSpeaking;
+    const entry = peers.get(key);
+    return !!(entry && entry.speaking);
+  }
+
   function startSpeakingLoop() {
     if (speakingTimer) return;
     speakingTimer = setInterval(() => {
@@ -193,7 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
           sum += value * value;
         }
         const level = Math.sqrt(sum / samples.length);
-        setSpeaking(id, level > 0.045);
+        setSpeaking(id, isSpeakingNow(id) ? level > SPEAK_OFF : level > SPEAK_ON);
       });
     }, 250);
   }
