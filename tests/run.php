@@ -2101,6 +2101,10 @@ try {
         && str_contains($roomPage['body'], 'data-room-call-close')
         && str_contains($roomPage['body'], 'assets/room-call.js'),
         'a room member sees the group video call button, its panel and a close button');
+    t_assert(str_contains($roomPage['body'], 'data-room-call-people-list')
+        && str_contains($roomPage['body'], 'data-room-call-toasts')
+        && str_contains($roomPage['body'], 'data-room-call-grid data-count="1"'),
+        'the call panel has a tile grid, a member list and room for join notices');
     t_assert(str_contains($roomPage['body'], '"iceServers"') && str_contains($roomPage['body'], '"callLimit"'),
         'the room page hands the call its ICE servers and member limit');
     // A finished group call leaves one short entry in the room thread.

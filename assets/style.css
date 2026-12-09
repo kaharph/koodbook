@@ -2525,7 +2525,7 @@ summary:focus-visible,
 .room-member-more { margin-left: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .room-count { font-size: 12px; color: var(--muted); }
 /* Group video call: a mesh grid of member tiles inside the room. */
-.room-call { margin-top: 0; padding: 16px; }
+.room-call { position: relative; margin-top: 0; padding: 16px; }
 .room-call[hidden] { display: none; }
 /* Inside a chat panel the call box is inset, not a second card edge. */
 .message-panel .room-call { margin: 12px 16px 0; border: 1px solid var(--border-light); background: var(--ivory); box-shadow: none; }
@@ -2536,7 +2536,18 @@ summary:focus-visible,
 .room-call-close { padding: 3px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--white); color: var(--charcoal); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .room-call-close:hover, .room-call-close:focus-visible { border-color: var(--danger); color: var(--danger); }
 .room-call-close[hidden] { display: none; }
-.room-call-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+/* Tiles size themselves by how many people are in the call. */
+.room-call-body { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; align-items: start; }
+.room-call-grid { display: grid; gap: 10px; grid-template-columns: 1fr; }
+.room-call-grid[data-count="2"] { grid-template-columns: 1fr 1fr; }
+.room-call-grid[data-count="3"],
+.room-call-grid[data-count="4"] { grid-template-columns: 1fr 1fr; }
+.room-call-grid[data-count="5"],
+.room-call-grid[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.room-call-grid[data-count="1"] .room-call-tile { aspect-ratio: 16 / 9; }
+.room-call-grid[data-count="5"] .room-call-tile,
+.room-call-grid[data-count="6"] .room-call-tile { aspect-ratio: 1 / 1; }
+.room-call-tile.is-speaking { outline: 3px solid var(--green-fill); outline-offset: -3px; }
 .room-call-tile { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius); background: #101a15; }
 .room-call-tile video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .room-call-tile.is-local video { transform: scaleX(-1); }
@@ -2556,9 +2567,33 @@ summary:focus-visible,
 .room-call-bar .button.is-off { background: var(--danger); border-color: var(--danger); color: #fff; }
 .room-call-leave { background: var(--danger); border-color: var(--danger); color: #fff; }
 .room-call-leave:hover, .room-call-leave:focus-visible { background: #A93226; border-color: #A93226; color: #fff; }
+/* People in the call, with their state and the host's controls. */
+.room-call-people h3 { margin: 0 0 8px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.room-call-people h3 span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.room-call-people-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.room-call-person { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 8px; padding: 6px 8px; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--ivory); }
+.room-call-person.is-you { border-color: var(--border); }
+.room-call-speaking { width: 8px; height: 8px; border-radius: 50%; background: var(--border); align-self: center; }
+.room-call-person.is-speaking .room-call-speaking { background: var(--green-fill); }
+.room-call-person-name { min-width: 0; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-call-person-flags { grid-column: 2; font-size: 11px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+.room-call-person-actions { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 5px; }
+.room-call-person-action { padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--white); color: var(--charcoal); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.room-call-person-action:hover, .room-call-person-action:focus-visible { border-color: var(--danger); color: var(--danger); }
+/* Join and leave notices float over the tiles and fade out on their own. */
+.room-call-toasts { position: absolute; top: 10px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0; pointer-events: none; }
+.room-call-toasts:empty { display: none; }
+.room-call-toast { padding: 3px 10px; border-radius: var(--radius-sm); background: var(--charcoal); color: #fff; font-size: 11.5px; font-weight: 600; box-shadow: var(--shadow-sm); }
+@media (max-width: 760px) {
+    .room-call-body { grid-template-columns: 1fr; }
+    .room-call-people-list { flex-direction: row; flex-wrap: wrap; }
+    .room-call-person { flex: 1 1 150px; }
+}
 @media (max-width: 600px) {
-    .room-call-grid { grid-template-columns: 1fr 1fr; }
+    .room-call-grid[data-count="5"],
+    .room-call-grid[data-count="6"] { grid-template-columns: 1fr 1fr; }
     .room-call-tile { aspect-ratio: 1 / 1; }
+    .room-call-grid[data-count="1"] .room-call-tile { aspect-ratio: 4 / 3; }
 }
 .room-activity { margin-top: 20px; padding: 14px 16px; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--ivory); }
 .room-activity-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }

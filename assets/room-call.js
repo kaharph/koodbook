@@ -2,7 +2,7 @@
 // Signaling runs over the chat WebSocket that assets/room.js keeps open, so no
 // second connection is opened. Audio and video travel peer-to-peer: every
 // member connects to every other member (a mesh), which works without a media
-// server. The room is kept small (config.callLimit) because each member sends
+// server. The call is kept small (config.callLimit) because each member sends
 // one stream to each of the others.
 document.addEventListener('DOMContentLoaded', () => {
   const panel = document.querySelector('[data-room-call]');
@@ -31,21 +31,29 @@ document.addEventListener('DOMContentLoaded', () => {
   const micOffIcon = panel.querySelector('[data-icon-mic-off]');
   const cameraOnIcon = panel.querySelector('[data-icon-video]');
   const cameraOffIcon = panel.querySelector('[data-icon-video-off]');
+  const peopleList = panel.querySelector('[data-room-call-people-list]');
+  const peopleCount = panel.querySelector('[data-room-call-count]');
+  const toastsEl = panel.querySelector('[data-room-call-toasts]');
 
   const iceServers = Array.isArray(config.iceServers) && config.iceServers.length
     ? config.iceServers
     : [{ urls: ['stun:stun.l.google.com:19302'] }];
   const limit = Number(config.callLimit) || 6;
 
-  const peers = new Map(); // peer id -> { pc, name, view, pending, remoteSet, state }
+  const peers = new Map(); // peer id -> { pc, name, view, pending, remoteSet, state, speaking }
   let localStream = null;
   let localView = null;
   let joined = false;
   let muted = false;
   let cameraOn = true;
+  let hostId = 0;
+  let localSpeaking = false;
   let watchdog = null;
+  let audioCtx = null;
+  let speakingTimer = null;
+  const monitors = new Map(); // member id -> { analyser, samples, source }
 
-  /* ---------- status ---------- */
+  /* ---------- status and notices ---------- */
 
   function setStatus(text, isError = false) {
     if (!statusEl) return;
@@ -64,6 +72,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!joined) return;
     const total = peers.size + 1;
     setStatus(total === 1 ? 'Waiting for the team — share the room link.' : total + ' in the call');
+  }
+
+  // Short notice over the tiles when somebody joins or leaves.
+  function announce(text) {
+    if (!toastsEl || !text) return;
+    const toast = document.createElement('span');
+    toast.className = 'room-call-toast';
+    toast.textContent = text;
+    toastsEl.appendChild(toast);
+    setTimeout(() => {
+      toast.remove();
+    }, 4000);
   }
 
   function render() {
@@ -89,6 +109,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (cameraOnIcon) cameraOnIcon.hidden = !cameraOn;
     if (cameraOffIcon) cameraOffIcon.hidden = cameraOn;
     paintTile(localView, { muted, camera: cameraOn });
+    const total = joined ? peers.size + 1 : 0;
+    if (grid) grid.dataset.count = String(total);
+    if (peopleCount) peopleCount.textContent = String(total);
+    renderPeople();
   }
 
   /* ---------- media ---------- */
@@ -121,6 +145,98 @@ document.addEventListener('DOMContentLoaded', () => {
       if (error && error.name === 'NotAllowedError') throw error;
       return navigator.mediaDevices.getUserMedia({ audio: true });
     }
+  }
+
+  /* ---------- who is speaking ---------- */
+
+  function audioContext() {
+    if (audioCtx) return audioCtx;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try {
+      audioCtx = new Ctx();
+    } catch {
+      audioCtx = null;
+    }
+    return audioCtx;
+  }
+
+  function setSpeaking(id, on) {
+    const key = Number(id);
+    if (key === myId) {
+      if (localSpeaking === on) return;
+      localSpeaking = on;
+    } else {
+      const entry = peers.get(key);
+      if (!entry || entry.speaking === on) return;
+      entry.speaking = on;
+    }
+    if (grid) {
+      const tile = grid.querySelector('[data-peer-id="' + key + '"]');
+      if (tile) tile.classList.toggle('is-speaking', on);
+    }
+    if (peopleList) {
+      const row = peopleList.querySelector('[data-person-id="' + key + '"]');
+      if (row) row.classList.toggle('is-speaking', on);
+    }
+  }
+
+  function startSpeakingLoop() {
+    if (speakingTimer) return;
+    speakingTimer = setInterval(() => {
+      monitors.forEach((monitor, id) => {
+        const { analyser, samples } = monitor;
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const value = (samples[i] - 128) / 128;
+          sum += value * value;
+        }
+        const level = Math.sqrt(sum / samples.length);
+        setSpeaking(id, level > 0.045);
+      });
+    }, 250);
+  }
+
+  function stopSpeakingLoop() {
+    clearInterval(speakingTimer);
+    speakingTimer = null;
+  }
+
+  function startMonitor(id, stream) {
+    if (!stream || !stream.getAudioTracks().length) return;
+    const ctx = audioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => { /* waits for a tap */ });
+    stopMonitor(id);
+    try {
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      monitors.set(Number(id), {
+        analyser,
+        samples: new Uint8Array(analyser.fftSize),
+        source,
+      });
+      startSpeakingLoop();
+    } catch {
+      // A stream without sound cannot be measured; the call still works.
+    }
+  }
+
+  function stopMonitor(id) {
+    const key = Number(id);
+    const monitor = monitors.get(key);
+    setSpeaking(key, false);
+    if (!monitor) return;
+    monitors.delete(key);
+    try {
+      monitor.source.disconnect();
+    } catch {
+      // already disconnected
+    }
+    if (!monitors.size) stopSpeakingLoop();
   }
 
   /* ---------- tiles ---------- */
@@ -171,6 +287,95 @@ document.addEventListener('DOMContentLoaded', () => {
     return { tile, video, label, avatar };
   }
 
+  /* ---------- people list ---------- */
+
+  function people() {
+    const list = [];
+    if (joined) {
+      list.push({
+        id: myId,
+        name: 'You',
+        mine: true,
+        host: hostId === myId,
+        muted,
+        camera: cameraOn,
+        speaking: localSpeaking,
+      });
+    }
+    peers.forEach((entry, id) => {
+      list.push({
+        id: Number(id),
+        name: entry.name,
+        mine: false,
+        host: hostId === Number(id),
+        muted: !!entry.state.muted,
+        camera: entry.state.camera !== false,
+        speaking: !!entry.speaking,
+      });
+    });
+    return list;
+  }
+
+  function personRow(person) {
+    const row = document.createElement('li');
+    row.className = 'room-call-person' + (person.mine ? ' is-you' : '');
+    row.dataset.personId = String(person.id);
+    row.classList.toggle('is-speaking', !!person.speaking);
+    row.classList.toggle('is-muted', !!person.muted);
+    row.classList.toggle('is-camera-off', person.camera === false);
+
+    const dot = document.createElement('span');
+    dot.className = 'room-call-speaking';
+    dot.setAttribute('aria-hidden', 'true');
+    row.appendChild(dot);
+
+    const name = document.createElement('span');
+    name.className = 'room-call-person-name';
+    name.textContent = person.name;
+    row.appendChild(name);
+
+    const flags = document.createElement('span');
+    flags.className = 'room-call-person-flags';
+    const parts = [];
+    if (person.host) parts.push('Host');
+    if (person.mine) parts.push('You');
+    if (person.muted) parts.push('Muted');
+    if (person.camera === false) parts.push('Camera off');
+    flags.textContent = parts.join(' · ');
+    row.appendChild(flags);
+
+    // The host can ask anybody to mute, or remove them from the call.
+    if (joined && hostId === myId && !person.mine) {
+      const actions = document.createElement('span');
+      actions.className = 'room-call-person-actions';
+      if (!person.muted) {
+        const mute = document.createElement('button');
+        mute.type = 'button';
+        mute.className = 'room-call-person-action';
+        mute.dataset.mutePeer = String(person.id);
+        mute.textContent = 'Mute';
+        mute.title = 'Mute ' + person.name;
+        mute.setAttribute('aria-label', 'Mute ' + person.name);
+        actions.appendChild(mute);
+      }
+      const kick = document.createElement('button');
+      kick.type = 'button';
+      kick.className = 'room-call-person-action';
+      kick.dataset.kickPeer = String(person.id);
+      kick.textContent = 'Remove';
+      kick.title = 'Remove ' + person.name + ' from the call';
+      kick.setAttribute('aria-label', 'Remove ' + person.name + ' from the call');
+      actions.appendChild(kick);
+      row.appendChild(actions);
+    }
+    return row;
+  }
+
+  function renderPeople() {
+    if (!peopleList) return;
+    peopleList.replaceChildren(...people().map(personRow));
+  }
+
   /* ---------- peer connections ---------- */
 
   function sendSignal(to, payload) {
@@ -216,6 +421,7 @@ document.addEventListener('DOMContentLoaded', () => {
       pending: [],
       remoteSet: false,
       state: { muted: false, camera: true },
+      speaking: false,
     };
     peers.set(id, entry);
     paintTile(view, entry.state);
@@ -238,6 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const stream = event.streams[0] || new MediaStream([event.track]);
       view.video.srcObject = stream;
       view.video.play().catch(() => { /* autoplay can wait for a tap */ });
+      if (event.track.kind === 'audio') startMonitor(id, stream);
     });
 
     pc.addEventListener('connectionstatechange', () => {
@@ -251,6 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const entry = peers.get(id);
     if (!entry) return;
     peers.delete(id);
+    stopMonitor(id);
     try {
       entry.pc.close();
     } catch {
@@ -357,6 +565,8 @@ document.addEventListener('DOMContentLoaded', () => {
     stopWatchdog();
     [...peers.keys()].forEach(removePeer);
     peers.clear();
+    stopMonitor(myId);
+    stopSpeakingLoop();
     if (localStream) {
       localStream.getTracks().forEach((track) => track.stop());
       localStream = null;
@@ -365,9 +575,17 @@ document.addEventListener('DOMContentLoaded', () => {
       localView.tile.remove();
       localView = null;
     }
-    if (grid) grid.replaceChildren();
+    if (grid) {
+      grid.replaceChildren();
+      grid.dataset.count = '0';
+    }
+    if (peopleList) peopleList.replaceChildren();
+    if (peopleCount) peopleCount.textContent = '0';
+    if (toastsEl) toastsEl.replaceChildren();
     muted = false;
     cameraOn = true;
+    hostId = 0;
+    localSpeaking = false;
   }
 
   // The call could not start or had to stop: say why, in the panel itself.
@@ -382,6 +600,16 @@ document.addEventListener('DOMContentLoaded', () => {
     teardown();
     panel.hidden = true;
     setStatus('');
+    render();
+  }
+
+  function setMuted(value) {
+    muted = !!value;
+    if (localStream) {
+      localStream.getAudioTracks().forEach((track) => {
+        track.enabled = !muted;
+      });
+    }
     render();
   }
 
@@ -418,6 +646,7 @@ document.addEventListener('DOMContentLoaded', () => {
     localView = createTile(myId, 'You', true);
     localView.video.srcObject = localStream;
     localView.video.play().catch(() => { /* local preview */ });
+    startMonitor(myId, localStream);
     joined = true;
     render();
     setStatus('Joining the call…');
@@ -429,9 +658,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function toggleMute() {
     if (!localStream) return;
-    muted = !muted;
-    localStream.getAudioTracks().forEach((track) => { track.enabled = !muted; });
-    render();
+    setMuted(!muted);
     sendState();
   }
 
@@ -440,10 +667,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const tracks = localStream.getVideoTracks();
     if (!tracks.length) return;
     cameraOn = !cameraOn;
-    tracks.forEach((track) => { track.enabled = cameraOn; });
+    tracks.forEach((track) => {
+      track.enabled = cameraOn;
+    });
     render();
     sendState();
   }
+
+  /* ---------- host controls ---------- */
+
+  function hostAction(action, peerIdToChange) {
+    if (!joined || hostId !== myId || !peerIdToChange) return;
+    live.send({
+      type: 'room_call',
+      action,
+      conversation_id: conversationId,
+      peer_id: peerIdToChange,
+    });
+  }
+
+  panel.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const kick = event.target.closest('[data-kick-peer]');
+    if (kick) {
+      hostAction('kick', Number(kick.dataset.kickPeer));
+      return;
+    }
+    const mute = event.target.closest('[data-mute-peer]');
+    if (mute) hostAction('mute', Number(mute.dataset.mutePeer));
+  });
 
   /* ---------- socket events ---------- */
 
@@ -452,10 +704,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (Number(data.conversation_id) !== conversationId) return;
 
     if (data.action === 'joined') {
+      hostId = Number(data.host) || myId;
       // The people already in the call answer; this browser offers to each.
       (data.peers || []).forEach((peer) => offerTo(Number(peer.id), peer.name));
       sendState();
+      announce('You joined the call');
       paintStatus();
+      render();
       return;
     }
     if (data.action === 'peer_joined') {
@@ -464,13 +719,20 @@ document.addEventListener('DOMContentLoaded', () => {
       if (id && id !== myId) {
         createPeer(id, peer.name);
         sendState(id);
+        announce((peer.name || 'A member') + ' joined the call');
       }
       paintStatus();
+      render();
       return;
     }
     if (data.action === 'peer_left') {
-      removePeer(Number(data.peer_id));
+      const id = Number(data.peer_id);
+      const entry = peers.get(id);
+      const name = entry ? entry.name : 'A member';
+      removePeer(id);
+      announce(data.reason === 'kicked' ? name + ' was removed by the host' : name + ' left the call');
       paintStatus();
+      render();
       return;
     }
     if (data.action === 'state') {
@@ -481,6 +743,25 @@ document.addEventListener('DOMContentLoaded', () => {
         camera: !!(data.payload && data.payload.camera),
       };
       paintTile(entry.view, entry.state);
+      render();
+      return;
+    }
+    if (data.action === 'host') {
+      hostId = Number(data.peer_id) || 0;
+      const entry = peers.get(hostId);
+      announce((hostId === myId ? 'You are' : (entry ? entry.name : 'Someone') + ' is') + ' now the host');
+      render();
+      return;
+    }
+    if (data.action === 'mute') {
+      if (Number(data.peer_id) !== myId) return;
+      setMuted(true);
+      sendState();
+      announce('The host muted your microphone');
+      return;
+    }
+    if (data.action === 'kicked') {
+      endCall('The host removed you from the call.');
       return;
     }
     if (data.action === 'full') {

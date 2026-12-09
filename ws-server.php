@@ -167,7 +167,7 @@ function ws_room_call_broadcast(array &$clients, array $roomCalls, int $conversa
  * tab of the same account can hold the same seat, so the seat is only removed
  * after the last connection of that account left.
  */
-function ws_room_call_leave(array &$clients, array &$roomCalls, int $conversationId, int $userId): void {
+function ws_room_call_leave(array &$clients, array &$roomCalls, int $conversationId, int $userId, string $reason = ''): void {
     if (!isset($roomCalls[$conversationId][$userId])) return;
     foreach ($clients as $other) {
         if ((int)($other['user_id'] ?? 0) === $userId
@@ -175,17 +175,33 @@ function ws_room_call_leave(array &$clients, array &$roomCalls, int $conversatio
             return;
         }
     }
+    global $roomCallInfo;
     unset($roomCalls[$conversationId][$userId]);
     if (!$roomCalls[$conversationId]) {
         unset($roomCalls[$conversationId]);
         // Everyone has left, so the call is over: one entry for the room.
         ws_room_call_close($clients, $conversationId);
+        return;
+    }
+    // The host left while others stayed: the longest-present member runs the
+    // call from now on, so its controls do not go dead.
+    if ((int)($roomCallInfo[$conversationId]['host'] ?? 0) === $userId) {
+        $nextHost = (int)array_key_first($roomCalls[$conversationId]);
+        $roomCallInfo[$conversationId]['host'] = $nextHost;
+        ws_room_call_broadcast($clients, $roomCalls, $conversationId, [
+            'type' => 'room_call',
+            'action' => 'host',
+            'conversation_id' => $conversationId,
+            'peer_id' => $nextHost,
+        ]);
     }
     ws_room_call_broadcast($clients, $roomCalls, $conversationId, [
         'type' => 'room_call',
         'action' => 'peer_left',
         'conversation_id' => $conversationId,
         'peer_id' => $userId,
+        // "kicked" tells the others the host removed this member.
+        'reason' => $reason,
     ]);
 }
 
@@ -349,7 +365,8 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
     if ($type === 'room_call') {
         $conversationId = (int)($data['conversation_id'] ?? 0);
         $action = (string)($data['action'] ?? '');
-        if ($conversationId <= 0 || !in_array($action, ['join', 'leave', 'signal', 'state'], true)) return;
+        if ($conversationId <= 0
+            || !in_array($action, ['join', 'leave', 'signal', 'state', 'mute', 'kick'], true)) return;
         if (!ws_db(fn(PDO $pdo) => is_project_room_member($pdo, $conversationId, $userId))) {
             ws_send($clients, $clientId, ['type' => 'error', 'message' => 'You are not a member of this conversation.']);
             return;
@@ -380,6 +397,9 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
                     'started_by' => $userId,
                     'started_at' => microtime(true),
                     'people' => 0,
+                    // The member who started the call runs it: they may mute or
+                    // remove the others.
+                    'host' => $userId,
                 ];
             }
             $roomCallInfo[$conversationId]['people'] = max(
@@ -392,12 +412,14 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
                 'conversation_id' => $conversationId,
                 'peers' => $peers,
                 'limit' => WS_ROOM_CALL_MAX,
+                'host' => (int)($roomCallInfo[$conversationId]['host'] ?? $userId),
             ]);
             ws_room_call_broadcast($clients, $roomCalls, $conversationId, [
                 'type' => 'room_call',
                 'action' => 'peer_joined',
                 'conversation_id' => $conversationId,
                 'peer' => ['id' => $userId, 'name' => $name],
+                'host' => (int)($roomCallInfo[$conversationId]['host'] ?? $userId),
             ], $userId);
             ws_log("room_call join {$conversationId} by {$userId}");
             return;
@@ -441,7 +463,56 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
             return;
         }
 
+        // Host controls. Only the member who started the call may ask somebody
+        // to mute, or remove them from it.
+        $hostId = (int)($roomCallInfo[$conversationId]['host'] ?? 0);
+        if ($action === 'mute' || $action === 'kick') {
+            $target = (int)($data['peer_id'] ?? 0);
+            if ($hostId !== $userId || $target <= 0 || $target === $userId) {
+                ws_send($clients, $clientId, [
+                    'type' => 'error',
+                    'message' => 'Only the person who started the call can do that.',
+                ]);
+                return;
+            }
+            if (!isset($roomCalls[$conversationId][$target])) return;
+            if ($action === 'mute') {
+                foreach ($clients as $otherId => $other) {
+                    if ((int)($other['user_id'] ?? 0) === $target) {
+                        ws_send($clients, $otherId, [
+                            'type' => 'room_call',
+                            'action' => 'mute',
+                            'conversation_id' => $conversationId,
+                            'peer_id' => $target,
+                            'by' => $userId,
+                        ]);
+                    }
+                }
+                ws_log("room_call host {$userId} muted {$target} in {$conversationId}");
+                return;
+            }
+            // Kick: drop the member from the call, then tell both sides.
+            $name = (string)($roomCalls[$conversationId][$target] ?? 'A member');
+            foreach ($clients as $otherId => $other) {
+                if ((int)($other['user_id'] ?? 0) === $target) {
+                    $clients[$otherId]['room_call'] = 0;
+                    ws_send($clients, $otherId, [
+                        'type' => 'room_call',
+                        'action' => 'kicked',
+                        'conversation_id' => $conversationId,
+                        'peer_id' => $target,
+                        'by' => $userId,
+                    ]);
+                }
+            }
+            ws_room_call_leave($clients, $roomCalls, $conversationId, $target, 'kicked');
+            ws_log("room_call host {$userId} removed {$name} ({$target}) from {$conversationId}");
+            return;
+        }
+
         // signal: an offer, an answer, or one ICE candidate, for one member.
+        // A member who left or was removed cannot signal into the call.
+        if (!isset($roomCalls[$conversationId][$userId])) return;
         $to = (int)($data['to'] ?? 0);
         if ($to <= 0 || $to === $userId || !isset($roomCalls[$conversationId][$to])) return;
         $payload = is_array($data['payload'] ?? null) ? $data['payload'] : [];
