@@ -3852,6 +3852,8 @@ function call_duration_text(int $seconds): string
  */
 function call_log_text(array $call, bool $mine): array
 {
+    // The app starts a call from the video button only, so a one-to-one call is
+    // a video call even when the device had no camera to send.
     $noun = ($call['media'] ?? 'video') === 'audio' ? 'Voice call' : 'Video call';
     $lower = strtolower($noun);
     $people = (int)($call['people'] ?? 0);
@@ -3864,13 +3866,12 @@ function call_log_text(array $call, bool $mine): array
         case 'answered':
             return [$noun, call_duration_text((int)($call['seconds'] ?? 0))];
         case 'declined':
-            return $mine ? ['Call declined', ''] : ['Declined ' . $lower, 'You declined this call'];
-        case 'cancelled':
-            return $mine ? ['Cancelled ' . $lower, 'You hung up before an answer'] : ['Missed ' . $lower, 'You did not answer'];
+            return $mine ? ['Call declined', ''] : ['Declined call', 'You declined this call'];
         case 'failed':
             return [$noun, 'Did not connect'];
         default:
-            return $mine ? ['No answer', ''] : ['Missed ' . $lower, 'You did not answer'];
+            // No answer, or the caller hung up while it rang: a missed call.
+            return ['Missed call', $mine ? 'No answer' : 'You did not answer'];
     }
 }
 
@@ -3883,9 +3884,10 @@ function call_log_snippet(array $call): string
         return 'Group ' . strtolower($noun) . ' · ' . call_duration_text((int)($call['seconds'] ?? 0))
             . ' · ' . $people . ' ' . ($people === 1 ? 'person' : 'people');
     }
-    return (string)($call['status'] ?? '') === 'answered'
-        ? $noun . ' · ' . call_duration_text((int)($call['seconds'] ?? 0))
-        : 'Missed ' . strtolower($noun);
+    $status = (string)($call['status'] ?? '');
+    if ($status === 'answered') return $noun . ' · ' . call_duration_text((int)($call['seconds'] ?? 0));
+    if ($status === 'declined') return 'Declined call';
+    return 'Missed call';
 }
 
 /** The call entry in the thread: what happened, how long, and a call-back button. */

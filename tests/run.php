@@ -1417,9 +1417,12 @@ try {
         t_assert($callSpoofRejected, 'typing the call prefix cannot fake a call entry');
         $missedText = call_log_text((array)call_log_data(call_log_body(['media' => 'audio', 'status' => 'missed'])), false);
         $cancelledText = call_log_text((array)call_log_data(call_log_body(['status' => 'cancelled'])), true);
-        t_assert(call_log_data('hello') === null && $missedText[0] === 'Missed voice call'
-            && $cancelledText[0] === 'Cancelled video call' && call_duration_text(3723) === '1:02:03',
-            'a call entry reads differently for the caller and the person who was called');
+        $missedSnippet = call_log_snippet((array)call_log_data(call_log_body(['status' => 'missed'])));
+        t_assert(call_log_data('hello') === null && $missedText[0] === 'Missed call'
+            && $missedText[1] === 'You did not answer'
+            && $cancelledText[0] === 'Missed call' && $cancelledText[1] === 'No answer'
+            && $missedSnippet === 'Missed call' && call_duration_text(3723) === '1:02:03',
+            'an unanswered call reads as a missed call for the caller and the person who was called');
         if ($callLog) $pdo->prepare('DELETE FROM messages WHERE id = ?')->execute([(int)$callLog['id']]);
 
         $reply = send_direct_message($pdo, $tempUserId, $otherUserId, 'Quoted answer', null, (int)$attached['id']);

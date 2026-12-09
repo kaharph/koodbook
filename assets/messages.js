@@ -411,6 +411,7 @@ document.addEventListener('DOMContentLoaded', () => {
       media: data.media === 'audio' ? 'audio' : 'video',
       status: String(data.status),
       seconds: Math.max(0, Math.floor(Number(data.seconds) || 0)),
+      people: Math.max(0, Math.floor(Number(data.people) || 0)),
     };
   }
 
@@ -429,10 +430,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const lower = noun.toLowerCase();
     switch (call.status) {
       case 'answered': return [noun, callDuration(call.seconds)];
-      case 'declined': return mine ? ['Call declined', ''] : ['Declined ' + lower, 'You declined this call'];
-      case 'cancelled': return mine ? ['Cancelled ' + lower, 'You hung up before an answer'] : ['Missed ' + lower, 'You did not answer'];
+      case 'declined': return mine ? ['Call declined', ''] : ['Declined call', 'You declined this call'];
       case 'failed': return [noun, 'Did not connect'];
-      default: return mine ? ['No answer', ''] : ['Missed ' + lower, 'You did not answer'];
+      default: return ['Missed call', mine ? 'No answer' : 'You did not answer'];
     }
   }
 
@@ -455,13 +455,17 @@ document.addEventListener('DOMContentLoaded', () => {
       small.textContent = detail;
       text.appendChild(small);
     }
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'call-log-back';
-    back.dataset.callBack = '';
-    back.setAttribute('aria-label', 'Call back');
-    back.innerHTML = iconMarkup + '<span>Call back</span>';
-    wrap.append(iconBox, text, back);
+    wrap.append(iconBox, text);
+    // A group call has no single person to call back.
+    if (!call.people) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'call-log-back';
+      back.dataset.callBack = '';
+      back.setAttribute('aria-label', 'Call back');
+      back.innerHTML = iconMarkup + '<span>Call back</span>';
+      wrap.append(back);
+    }
     return wrap;
   }
 

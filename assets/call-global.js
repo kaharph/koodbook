@@ -346,8 +346,18 @@ document.addEventListener('DOMContentLoaded', () => {
   /* ---------- call lifecycle ---------- */
 
   async function startCall(to, name) {
-    if (state !== IDLE) return;
     if (!to || to === myId) return;
+    if (state !== IDLE) {
+      // "Call ended" stays on screen for a few seconds; a Call back click then
+      // starts a new call instead of doing nothing.
+      if (state === ENDED) {
+        clearTimeout(hideTimer);
+        teardown();
+      } else {
+        setNote('Finish the call you are in before you call again.');
+        return;
+      }
+    }
     if (!authenticated) {
       // The socket may still be connecting on a fresh page load.
       showOverlay();
@@ -404,7 +414,9 @@ document.addEventListener('DOMContentLoaded', () => {
         action: 'invite',
         to: peerId,
         call_id: callId,
-        media,
+        // The entry in the chat says "Video call": the call was started from the
+        // video button, even when no camera was available to send.
+        media: 'video',
         sdp: pc.localDescription ? pc.localDescription.sdp : offer.sdp,
       });
       if (!sent) {
@@ -425,9 +437,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const offerSdp = typeof data.sdp === 'string' ? data.sdp : '';
     if (!offerSdp) return;
     if (state !== IDLE) {
-      // Busy: answer immediately so the caller is not left ringing.
-      send({ type: 'call', action: 'decline', to: from, call_id: String(data.call_id || '') });
-      return;
+      // A finished call's note must not swallow the next call.
+      if (state === ENDED) {
+        clearTimeout(hideTimer);
+        teardown();
+      } else {
+        // Busy: answer immediately so the caller is not left ringing.
+        send({ type: 'call', action: 'decline', to: from, call_id: String(data.call_id || '') });
+        return;
+      }
     }
     callId = String(data.call_id || '');
     if (!callId) return;
