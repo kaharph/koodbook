@@ -117,6 +117,7 @@
   --ivory: #F6F5EF;
   --white: #FFFFFF;
   --charcoal: #27342D;
+  --call-surface: #27342D;  /* the call card stays dark in every theme */
   --muted: #5B665F;      /* 5.9:1 on white, 5.4:1 on ivory */
   --danger: #C0392B;     /* 5.4:1 on white */
   --danger-soft: #FBEAE7;
@@ -2049,6 +2050,7 @@ summary:focus-visible,
   --ivory: #101713;
   --white: #18211D;
   --charcoal: #E6EDE8;
+  --call-surface: #101A15;
   --muted: #9FB0A7;
   --danger: #FF8A7A;
   --danger-soft: #3A211C;
@@ -2067,6 +2069,10 @@ summary:focus-visible,
 
 /* Tints that are hard-coded light in the base theme. */
 [data-theme="dark"] .notification-item.unread { background: #17332A; }
+
+/* The danger fill is a light red in dark mode, so its icon takes dark ink. */
+[data-theme="dark"] .call-actions .call-decline,
+[data-theme="dark"] .call-actions .call-hangup { color: #241412; }
 [data-theme="dark"] .notification-type-answer { background: #173028; color: #8FD3B0; }
 [data-theme="dark"] .qa-status.has-answers,
 [data-theme="dark"] .alert { background: #173028; color: #8FD3B0; border-color: #2A5140; }
@@ -2446,7 +2452,7 @@ summary:focus-visible,
 .call-log-back svg { width: 13px; height: 13px; }
 .call-overlay { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(14, 24, 19, 0.72); }
 .call-overlay[hidden] { display: none; }
-.call-card { display: flex; flex-direction: column; width: min(720px, 100%); background: var(--charcoal); color: #fff; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow); }
+.call-card { display: flex; flex-direction: column; width: min(720px, 100%); background: var(--call-surface); color: #fff; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow); }
 .call-stage { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 10; background: #101a15; overflow: hidden; }
 .call-remote { width: 100%; height: 100%; object-fit: cover; background: #101a15; }
 .call-remote[hidden] { display: none; }

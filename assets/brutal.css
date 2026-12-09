@@ -1127,6 +1127,13 @@
   box-shadow: var(--brutal-shadow);
 }
 
+/* The bottom bar is a card surface here, so its text must follow the surface
+ * colour, not the light text of the dark call card. */
+[data-theme="brutal"] .call-title,
+[data-theme="brutal"] .call-note {
+  color: var(--brutal-ink);
+}
+
 [data-theme="brutal"] .media-pick-round {
   background: #101010;
   color: #FFFCF2;
