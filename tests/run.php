@@ -1389,6 +1389,23 @@ try {
             && message_snippet((string)$callLog['body']) === 'Video call · 3:12'
             && call_log_data((string)$callLog['body'])['seconds'] === 192,
             'a finished call is stored in the thread with its duration');
+        // Calls ring on any page, so the dialog and its socket settings are on
+        // every signed-in page and nowhere that is not signed in.
+        $feedPage = t_request($baseUrl . '/index.php', [], $tmpCookie);
+        t_assert(str_contains($feedPage['body'], 'data-call-overlay')
+            && str_contains($feedPage['body'], 'id="global-call-config"')
+            && str_contains($feedPage['body'], 'assets/call-global.js'),
+            'a signed-in page carries the call dialog so a call rings anywhere');
+        $guestHome = t_request($baseUrl . '/index.php');
+        t_assert(!str_contains($guestHome['body'], 'data-call-overlay')
+            && !str_contains($guestHome['body'], 'assets/call-global.js'),
+            'a guest page has no call dialog');
+        $peerChat = t_request($baseUrl . '/messages.php?with=' . $otherUserId, [], $tmpCookie);
+        t_assert(str_contains($peerChat['body'], 'data-call-start')
+            && str_contains($peerChat['body'], 'assets/call-global.js')
+            && !str_contains($peerChat['body'], 'assets/call.js'),
+            'the chat page keeps its call button and uses the one global call script');
+
         $callThread = t_request($baseUrl . '/messages.php?with=' . $otherUserId, [], $tmpCookie);
         t_assert($callThread['status'] === 200
             && str_contains($callThread['body'], 'class="call-log"')

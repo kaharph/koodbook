@@ -413,28 +413,6 @@ require __DIR__ . '/includes/header.php';
             <p class="message-status" data-voice-status role="status" aria-live="polite" hidden></p>
             <p class="message-status" data-connection-status role="status" aria-live="polite">Connecting…</p>
 
-            <?php if ($peer): ?>
-            <div class="call-overlay" data-call-overlay hidden>
-                <div class="call-card" role="dialog" aria-modal="true" aria-label="Video call with <?= e($peer['name']) ?>">
-                    <div class="call-stage">
-                        <video class="call-remote" data-call-remote autoplay playsinline></video>
-                        <video class="call-local" data-call-local autoplay playsinline muted></video>
-                        <p class="call-placeholder" data-call-placeholder hidden></p>
-                    </div>
-                    <div class="call-bar">
-                        <span class="call-title" data-call-title>Call</span>
-                        <div class="call-actions">
-                            <button class="message-icon-button call-accept" type="button" data-call-accept hidden title="Accept call" aria-label="Accept call"><?= icon('video') ?></button>
-                            <button class="message-icon-button call-decline" type="button" data-call-decline hidden title="Decline call" aria-label="Decline call"><?= icon('hangup') ?></button>
-                            <button class="message-icon-button" type="button" data-call-mute hidden aria-pressed="false" title="Mute microphone" aria-label="Mute microphone"><span data-icon-mic><?= icon('mic') ?></span><span data-icon-mic-off hidden><?= icon('mic-off') ?></span></button>
-                            <button class="message-icon-button" type="button" data-call-camera hidden aria-pressed="false" title="Turn camera off" aria-label="Turn camera off"><span data-icon-video><?= icon('video') ?></span><span data-icon-video-off hidden><?= icon('video-off') ?></span></button>
-                            <button class="message-icon-button call-hangup" type="button" data-call-hangup hidden title="Hang up" aria-label="Hang up"><?= icon('hangup') ?></button>
-                        </div>
-                        <p class="call-note" data-call-note hidden></p>
-                    </div>
-                </div>
-            </div>
-            <?php endif; ?>
         <?php else: ?>
             <div class="message-empty-state">
                 <h2><?= $conversations ? 'Select a conversation' : 'Start a conversation' ?></h2>
@@ -454,7 +432,6 @@ require __DIR__ . '/includes/header.php';
 <script src="<?= e(url('assets/message-actions.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/message-actions.js') ? (string)filemtime(__DIR__ . '/assets/message-actions.js') : '1') ?>" defer></script>
 <script src="<?= e(url('assets/chat-delivery.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/chat-delivery.js') ? (string)filemtime(__DIR__ . '/assets/chat-delivery.js') : '1') ?>" defer></script>
 <script src="<?= e(url('assets/messages.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/messages.js') ? (string)filemtime(__DIR__ . '/assets/messages.js') : '1') ?>" defer></script>
-<script src="<?= e(url('assets/call.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/call.js') ? (string)filemtime(__DIR__ . '/assets/call.js') : '1') ?>" defer></script>
 <?php elseif ($group): ?>
 <script type="application/json" id="room-config"><?= json_encode($groupConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <script src="<?= e(url('assets/composer.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/composer.js') ? (string)filemtime(__DIR__ . '/assets/composer.js') : '1') ?>" defer></script>

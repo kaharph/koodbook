@@ -1,0 +1,27 @@
+<?php
+/**
+ * Call dialog, printed on every signed-in page by includes/footer.php.
+ * assets/call-global.js rings it wherever the person is, so a call is not
+ * missed just because the chat page is closed.
+ */
+?>
+<div class="call-overlay" data-call-overlay hidden>
+    <div class="call-card" role="dialog" aria-modal="true" aria-label="Call">
+        <div class="call-stage">
+            <video class="call-remote" data-call-remote autoplay playsinline></video>
+            <video class="call-local" data-call-local autoplay playsinline muted></video>
+            <p class="call-placeholder" data-call-placeholder hidden></p>
+        </div>
+        <div class="call-bar">
+            <span class="call-title" data-call-title>Call</span>
+            <div class="call-actions">
+                <button class="message-icon-button call-accept" type="button" data-call-accept hidden title="Accept call" aria-label="Accept call"><?= icon('video') ?></button>
+                <button class="message-icon-button call-decline" type="button" data-call-decline hidden title="Decline call" aria-label="Decline call"><?= icon('hangup') ?></button>
+                <button class="message-icon-button" type="button" data-call-mute hidden aria-pressed="false" title="Mute microphone" aria-label="Mute microphone"><span data-icon-mic><?= icon('mic') ?></span><span data-icon-mic-off hidden><?= icon('mic-off') ?></span></button>
+                <button class="message-icon-button" type="button" data-call-camera hidden aria-pressed="false" title="Turn camera off" aria-label="Turn camera off"><span data-icon-video><?= icon('video') ?></span><span data-icon-video-off hidden><?= icon('video-off') ?></span></button>
+                <button class="message-icon-button call-hangup" type="button" data-call-hangup hidden title="Hang up" aria-label="Hang up"><?= icon('hangup') ?></button>
+            </div>
+            <p class="call-note" data-call-note hidden></p>
+        </div>
+    </div>
+</div>

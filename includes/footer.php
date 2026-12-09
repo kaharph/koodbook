@@ -22,6 +22,11 @@ $showComposerModal = $footerUser && $footerPage !== 'index.php'
 if ($showComposerModal) {
     require __DIR__ . '/composer_modal.php';
 }
+// Calls ring on every signed-in page, not only on the chat page.
+$showCallDialog = $footerUser && PHP_SAPI !== 'cli'
+    && !str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/admin/');
+$callScriptFile = __DIR__ . '/../assets/call-global.js';
+$callScriptVersion = is_file($callScriptFile) ? (string) filemtime($callScriptFile) : '1';
 $composerModalFile = __DIR__ . '/../assets/composer-modal.js';
 $composerModalVersion = is_file($composerModalFile) ? (string) filemtime($composerModalFile) : '1';
 $hljsFile = __DIR__ . '/../assets/vendor/highlight.min.js';
@@ -44,6 +49,16 @@ $editorVersion = is_file($editorFile) ? (string) filemtime($editorFile) : '1';
 <script src="<?= e(url('assets/app.js')) ?>?v=<?= e($scriptVersion) ?>"></script>
 <?php if ($showComposerModal): ?>
 <script src="<?= e(url('assets/composer-modal.js')) ?>?v=<?= e($composerModalVersion) ?>"></script>
+<?php endif; ?>
+<?php if ($showCallDialog): ?>
+<?php require __DIR__ . '/call_dialog.php'; ?>
+<script type="application/json" id="global-call-config"><?= json_encode([
+    'userId' => (int)$footerUser['id'],
+    'userName' => (string)$footerUser['name'],
+    'tokenUrl' => url('ws_token.php'),
+    'iceServers' => call_ice_servers(),
+], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<script src="<?= e(url('assets/call-global.js')) ?>?v=<?= e($callScriptVersion) ?>"></script>
 <?php endif; ?>
 </body>
 </html>

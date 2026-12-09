@@ -1,12 +1,12 @@
-// Koodbook 1:1 video calls.
-// Signaling uses the chat WebSocket opened by messages.js (window.KoodbookMessaging);
-// audio and video travel peer-to-peer over WebRTC. When the socket is not live
-// the call button explains that instead of starting a call that cannot ring.
+// Koodbook calls anywhere in the app.
+// This script owns one WebSocket per page, so an incoming call rings on any
+// page, not only on the chat page. Signaling goes over that socket and the audio
+// and video flow peer-to-peer. The dialog markup lives in includes/call_dialog.php
+// and is printed on every signed-in page by includes/footer.php.
 document.addEventListener('DOMContentLoaded', () => {
-  const configEl = document.getElementById('messaging-config');
+  const configEl = document.getElementById('global-call-config');
   const overlay = document.querySelector('[data-call-overlay]');
-  const startButton = document.querySelector('[data-call-start]');
-  if (!configEl || !overlay || !startButton) return;
+  if (!configEl || !overlay) return;
 
   let config = null;
   try {
@@ -14,16 +14,14 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch {
     return;
   }
-  if (!config.peerId) return;
+  const myId = Number(config.userId) || 0;
+  const tokenUrl = String(config.tokenUrl || '');
+  if (!myId || !tokenUrl) return;
 
-  const api = window.KoodbookMessaging;
-  if (!api || typeof api.send !== 'function' || typeof api.onMessage !== 'function') return;
-
-  const peerId = Number(config.peerId);
-  const peerName = String(config.peerName || 'this developer');
-  const iceServers = Array.isArray(config.callIceServers) && config.callIceServers.length
-    ? config.callIceServers
+  const iceServers = Array.isArray(config.iceServers) && config.iceServers.length
+    ? config.iceServers
     : [{ urls: ['stun:stun.l.google.com:19302'] }];
+  const myName = String(config.userName || 'Someone');
 
   const remoteVideo = overlay.querySelector('[data-call-remote]');
   const localVideo = overlay.querySelector('[data-call-local]');
@@ -48,18 +46,138 @@ document.addEventListener('DOMContentLoaded', () => {
   const ENDED = 'ended';
   const RING_TIMEOUT = 45000;
 
+  let socket = null;
+  let wsUrl = '';
+  let token = '';
+  let tokenRequest = null;
+  let authenticated = false;
+  let reconnectDelay = 1000;
+  let reconnectTimer = null;
+  let heartbeatTimer = null;
+  let lastTraffic = 0;
+
   let pc = null;
   let localStream = null;
   let callId = '';
   let state = IDLE;
   let media = 'video';
+  let peerId = 0;
+  let peerName = 'this developer';
+  let inviteSdp = '';
   let pendingCandidates = [];
   let remoteDescriptionSet = false;
   let inviteTimer = null;
   let hideTimer = null;
-  let inviteSdp = '';
   let muted = false;
   let cameraOn = true;
+
+  /* ---------- socket ---------- */
+
+  function send(payload) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    // send() throws when the socket closes between the check and the call.
+    try {
+      socket.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function fetchToken() {
+    if (tokenRequest) return tokenRequest;
+    tokenRequest = fetch(tokenUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!data || !data.token || !data.url) return false;
+        token = data.token;
+        wsUrl = data.url;
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        tokenRequest = null;
+      });
+    return tokenRequest;
+  }
+
+  function connect() {
+    if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
+    if (!tokenUrl) return;
+    fetchToken().then((ready) => {
+      if (!ready) {
+        scheduleReconnect();
+        return;
+      }
+      openSocket();
+    });
+  }
+
+  function scheduleReconnect() {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+  }
+
+  function openSocket() {
+    try {
+      socket = new WebSocket(wsUrl);
+    } catch {
+      socket = null;
+      scheduleReconnect();
+      return;
+    }
+
+    socket.addEventListener('open', () => {
+      send({ type: 'auth', token });
+    });
+
+    socket.addEventListener('message', (event) => {
+      lastTraffic = Date.now();
+      let data = null;
+      try {
+        data = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      handleSocket(data);
+    });
+
+    socket.addEventListener('close', () => {
+      authenticated = false;
+      socket = null;
+      stopHeartbeat();
+      // A dead socket during a call looks like a dropped network: end the call
+      // and say so instead of leaving a frozen picture.
+      if (state === CALLING || state === CONNECTING || state === ACTIVE) {
+        hangUp('The live connection dropped, so the call ended.', state === ACTIVE || state === CALLING);
+      }
+      scheduleReconnect();
+    });
+
+    socket.addEventListener('error', () => {
+      // The close handler runs next.
+    });
+  }
+
+  // A socket can die without a close event (sleep, network switch). Ask for a
+  // pong and close the socket when answers stop, so the reconnect path runs.
+  function startHeartbeat() {
+    stopHeartbeat();
+    lastTraffic = Date.now();
+    heartbeatTimer = setInterval(() => {
+      if (Date.now() - lastTraffic > 45000) {
+        if (socket) socket.close();
+        return;
+      }
+      send({ type: 'ping' });
+    }, 15000);
+  }
+
+  function stopHeartbeat() {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
 
   /* ---------- overlay ---------- */
 
@@ -85,15 +203,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (acceptButton) acceptButton.hidden = !ringing;
     if (declineButton) declineButton.hidden = !ringing;
     if (hangupButton) hangupButton.hidden = !inCall;
-    if (muteButton) muteButton.hidden = !inCall;
-    if (cameraButton) cameraButton.hidden = !inCall || media === 'audio';
     if (muteButton) {
+      muteButton.hidden = !inCall;
       muteButton.classList.toggle('is-off', muted);
       muteButton.setAttribute('aria-pressed', muted ? 'true' : 'false');
       muteButton.title = muted ? 'Unmute microphone' : 'Mute microphone';
       muteButton.setAttribute('aria-label', muteButton.title);
     }
     if (cameraButton) {
+      cameraButton.hidden = !inCall || media === 'audio';
       cameraButton.classList.toggle('is-off', !cameraOn);
       cameraButton.setAttribute('aria-pressed', cameraOn ? 'false' : 'true');
       cameraButton.title = cameraOn ? 'Turn camera off' : 'Turn camera on';
@@ -127,7 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function mediaErrorText(error) {
     if (!window.isSecureContext) {
-      return 'Video calls need HTTPS (or localhost). Open the site over https:// and try again.';
+      return 'Calls need HTTPS (or localhost). Open the site over https:// and try again.';
     }
     const name = error && error.name;
     if (name === 'NotAllowedError' || name === 'SecurityError') {
@@ -150,7 +268,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       return await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 } }, audio: true });
     } catch (error) {
-      // Permission problems are final; a missing camera falls back to voice.
+      // A blocked permission is final; a missing camera falls back to voice.
       if (error && error.name === 'NotAllowedError') throw error;
       return navigator.mediaDevices.getUserMedia({ audio: true });
     }
@@ -164,11 +282,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* ---------- peer connection ---------- */
-
-  function send(payload) {
-    if (!api.isLive()) return false;
-    return api.send(payload);
-  }
 
   function createPeer() {
     pc = new RTCPeerConnection({ iceServers });
@@ -232,17 +345,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- call lifecycle ---------- */
 
-  async function startCall() {
+  async function startCall(to, name) {
     if (state !== IDLE) return;
-    if (!api.isLive()) {
-      setStatusMessage('Calls need the live connection. Wait for "Live — messages arrive instantly" and try again.');
+    if (!to || to === myId) return;
+    if (!authenticated) {
+      // The socket may still be connecting on a fresh page load.
+      showOverlay();
+      state = ENDED;
+      setTitle('Call not started');
+      setNote('The live connection is not ready yet. Wait a moment and try again.');
+      setPlaceholder('');
+      render();
+      hideTimer = setTimeout(hideOverlay, 5000);
       return;
     }
     if (!window.isSecureContext || !navigator.mediaDevices) {
-      setStatusMessage('Video calls need HTTPS (or localhost). Open the site over https:// and try again.');
+      showOverlay();
+      state = ENDED;
+      setTitle('Call not started');
+      setNote(mediaErrorText({}));
+      setPlaceholder('');
+      render();
+      hideTimer = setTimeout(hideOverlay, 6000);
       return;
     }
 
+    peerId = to;
+    peerName = name || 'this developer';
     callId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     media = 'video';
     muted = false;
@@ -292,20 +421,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }, RING_TIMEOUT);
   }
 
-  function onInvite(data) {
+  function onInvite(from, data) {
+    const offerSdp = typeof data.sdp === 'string' ? data.sdp : '';
+    if (!offerSdp) return;
     if (state !== IDLE) {
       // Busy: answer immediately so the caller is not left ringing.
-      send({ type: 'call', action: 'decline', to: peerId, call_id: data.call_id });
+      send({ type: 'call', action: 'decline', to: from, call_id: String(data.call_id || '') });
       return;
     }
     callId = String(data.call_id || '');
     if (!callId) return;
+    peerId = from;
+    peerName = String(data.from_name || 'Someone');
     media = data.media === 'audio' ? 'audio' : 'video';
+    inviteSdp = offerSdp;
     state = RINGING;
     showOverlay();
     setTitle(peerName + ' is calling');
-    setNote(media === 'video' ? 'Incoming video call. Accept to share your camera and microphone.' : 'Incoming voice call.');
+    setNote(media === 'video'
+      ? 'Incoming video call. Accept to share your camera and microphone.'
+      : 'Incoming voice call.');
     setPlaceholder('Incoming ' + (media === 'video' ? 'video' : 'voice') + ' call');
+    // The tab may be in the background: say so in its title.
+    document.title = '📞 ' + peerName + ' is calling · ' + document.title;
     inviteTimer = setTimeout(() => {
       if (state === RINGING) {
         send({ type: 'call', action: 'decline', to: peerId, call_id: callId });
@@ -325,6 +463,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setTitle('Connecting to ' + peerName + '…');
     setNote('Allow camera and microphone if your browser asks.');
     setPlaceholder('Connecting…');
+    document.title = document.title.replace(/^📞 .*? · /, '');
 
     try {
       localStream = await getMedia(media === 'video');
@@ -391,7 +530,11 @@ document.addEventListener('DOMContentLoaded', () => {
     clearTimeout(inviteTimer);
     inviteTimer = null;
     if (pc) {
-      try { pc.close(); } catch { /* already closed */ }
+      try {
+        pc.close();
+      } catch {
+        // already closed
+      }
       pc = null;
     }
     if (localStream) {
@@ -410,18 +553,21 @@ document.addEventListener('DOMContentLoaded', () => {
     remoteDescriptionSet = false;
     inviteSdp = '';
     callId = '';
+    peerId = 0;
     muted = false;
     cameraOn = true;
     media = 'video';
+    document.title = document.title.replace(/^📞 .*? · /, '');
   }
 
   function hangUp(note = '', notifyPeer = false) {
     const wasBusy = state !== IDLE || !!pc || !!localStream;
-    if (notifyPeer && callId && api.isLive()) {
-      api.send({ type: 'call', action: 'end', to: peerId, call_id: callId });
+    if (notifyPeer && callId && authenticated) {
+      send({ type: 'call', action: 'end', to: peerId, call_id: callId });
     }
+    const keepNote = note !== '';
     teardown();
-    if (note) {
+    if (keepNote) {
       state = ENDED;
       showOverlay();
       setTitle('Call ended');
@@ -435,17 +581,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function declineCall() {
-    if (callId && api.isLive()) {
-      api.send({ type: 'call', action: 'decline', to: peerId, call_id: callId });
+    if (callId && authenticated) {
+      send({ type: 'call', action: 'decline', to: peerId, call_id: callId });
     }
     hangUp();
-  }
-
-  function setStatusMessage(text) {
-    const status = document.querySelector('[data-connection-status]');
-    if (!status) return;
-    status.textContent = text;
-    status.dataset.state = 'error';
   }
 
   /* ---------- controls ---------- */
@@ -453,7 +592,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function toggleMute() {
     if (!localStream) return;
     muted = !muted;
-    localStream.getAudioTracks().forEach((track) => { track.enabled = !muted; });
+    localStream.getAudioTracks().forEach((track) => {
+      track.enabled = !muted;
+    });
     render();
   }
 
@@ -462,21 +603,69 @@ document.addEventListener('DOMContentLoaded', () => {
     const tracks = localStream.getVideoTracks();
     if (!tracks.length) return;
     cameraOn = !cameraOn;
-    tracks.forEach((track) => { track.enabled = cameraOn; });
+    tracks.forEach((track) => {
+      track.enabled = cameraOn;
+    });
     if (localVideo) localVideo.classList.toggle('is-off', !cameraOn);
     render();
   }
 
-  startButton.addEventListener('click', startCall);
+  /* ---------- socket events ---------- */
 
-  // "Call back" on a call entry in the thread starts a fresh call to the same
-  // person. Delegated, because the entries are added after the page loads.
+  function handleSocket(data) {
+    if (!data || typeof data !== 'object') return;
+
+    if (data.type === 'auth') {
+      authenticated = true;
+      reconnectDelay = 1000;
+      startHeartbeat();
+      return;
+    }
+    if (data.type === 'pong') {
+      lastTraffic = Date.now();
+      return;
+    }
+    if (data.type === 'error') {
+      if (data.message) setNote(data.message);
+      return;
+    }
+    if (data.type !== 'call') return;
+
+    const from = Number(data.from) || 0;
+    if (!from || from === myId) return;
+    if (data.action === 'invite') {
+      onInvite(from, data);
+      return;
+    }
+    if (from !== peerId) return;
+    if (!callId || (data.call_id && data.call_id !== callId)) return;
+    if (data.action === 'accept') onAccepted(data);
+    else if (data.action === 'signal') onCandidate(data);
+    else if (data.action === 'decline') hangUp(peerName + ' declined the call.');
+    else if (data.action === 'end') hangUp(peerName + ' ended the call.');
+  }
+
+  /* ---------- buttons ---------- */
+
+  // "Start a video call" on the chat page, and "Call back" on an old call entry.
   document.addEventListener('click', (event) => {
-    const target = event.target instanceof Element ? event.target.closest('[data-call-back]') : null;
-    if (!target) return;
+    if (!(event.target instanceof Element)) return;
+    const trigger = event.target.closest('[data-call-start], [data-call-back]');
+    if (!trigger) return;
     event.preventDefault();
-    startCall();
+    const messagingEl = document.getElementById('messaging-config');
+    if (!messagingEl) return;
+    let chat = null;
+    try {
+      chat = JSON.parse(messagingEl.textContent || '{}');
+    } catch {
+      return;
+    }
+    const to = Number(chat.peerId) || 0;
+    if (!to) return;
+    startCall(to, String(chat.peerName || 'this developer'));
   });
+
   if (acceptButton) acceptButton.addEventListener('click', acceptCall);
   if (declineButton) declineButton.addEventListener('click', declineCall);
   if (hangupButton) hangupButton.addEventListener('click', () => hangUp('', true));
@@ -492,23 +681,19 @@ document.addEventListener('DOMContentLoaded', () => {
     else hideOverlay();
   });
 
-  // The socket closing mid-call is what a dropped network looks like.
   window.addEventListener('offline', () => {
-    if (state === CALLING || state === CONNECTING || state === ACTIVE) hangUp('You went offline, so the call ended.');
+    if (state === CALLING || state === CONNECTING || state === ACTIVE) {
+      hangUp('You went offline, so the call ended.');
+    }
   });
 
-  api.onMessage((data) => {
-    if (!data || data.type !== 'call' || Number(data.from) !== peerId) return;
-    if (data.action === 'invite') {
-      inviteSdp = typeof data.sdp === 'string' ? data.sdp : '';
-      if (!inviteSdp) return;
-      onInvite(data);
-      return;
-    }
-    if (!callId || data.call_id !== callId) return;
-    if (data.action === 'accept') onAccepted(data);
-    else if (data.action === 'signal') onCandidate(data);
-    else if (data.action === 'decline') hangUp(peerName + ' declined the call.');
-    else if (data.action === 'end') hangUp(peerName + ' ended the call.');
-  });
+  // Other scripts may start a call (for example a future call button in a list).
+  window.KoodbookCall = {
+    start: (to, name) => startCall(Number(to) || 0, String(name || 'this developer')),
+    isBusy: () => state !== IDLE,
+    isLive: () => authenticated,
+    userName: myName,
+  };
+
+  connect();
 });

@@ -50,8 +50,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let lastTraffic = 0;
   let tokenRequest = null;
 
-  // Small surface for other page scripts (assets/call.js) that need the same
-  // socket without opening a second one.
+  // Small surface for other page scripts that need the same socket without
+  // opening a second one. Calls use assets/call-global.js and its own socket.
   const socketHandlers = new Set();
   window.KoodbookMessaging = {
     isLive: () => authenticated && !!socket && socket.readyState === WebSocket.OPEN,
@@ -624,7 +624,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function handleSocketMessage(data) {
     if (!data || typeof data !== 'object') return;
-    // Call signaling belongs to assets/call.js; pass it on untouched.
+    // Calls run on assets/call-global.js with its own socket; relay anything a
+    // listener registered here asked for, and nothing else.
     if (data.type === 'call') {
       socketHandlers.forEach((handler) => {
         try { handler(data); } catch (error) { console.error(error); }
