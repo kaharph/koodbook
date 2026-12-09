@@ -2086,6 +2086,25 @@ try {
         'a room member sees the group video call button, its panel and a close button');
     t_assert(str_contains($roomPage['body'], '"iceServers"') && str_contains($roomPage['body'], '"callLimit"'),
         'the room page hands the call its ICE servers and member limit');
+    // A finished group call leaves one short entry in the room thread.
+    $callEntry = record_group_call_log($pdo, $roomConversationId, $tempUserId, [
+        'media' => 'video', 'status' => 'answered', 'seconds' => 125, 'people' => 3,
+    ]);
+    $callEntryData = $callEntry ? call_log_data((string)$callEntry['body']) : null;
+    t_assert($callEntryData !== null && (int)$callEntryData['people'] === 3 && (int)$callEntryData['seconds'] === 125,
+        'a finished group call is stored as one call entry with its head count');
+    [$callTitle, $callDetail] = $callEntryData ? call_log_text($callEntryData, false) : ['', ''];
+    t_assert($callTitle === 'Group video call' && str_contains($callDetail, '3 people') && str_contains($callDetail, '2:05'),
+        'the group call entry names the call, its length and its people');
+    t_assert(str_contains(call_log_snippet($callEntryData ?? []), 'Group video call'),
+        'the inbox preview names a group call');
+    $callHtml = call_log_html($callEntryData ?? [], false);
+    t_assert(str_contains($callHtml, 'data-call-group="3"') && !str_contains($callHtml, 'data-call-back'),
+        'a group call entry has no call-back button');
+    $roomWithCall = t_request($baseUrl . '/room.php?id=' . $roomPostId, [], $tmpCookie);
+    t_assert(str_contains($roomWithCall['body'], 'data-call-group="3"')
+        && !str_contains($roomWithCall['body'], '[[koodbook-call]]'),
+        'the room thread shows the call entry instead of its marker text');
     $roomsPage = t_request($baseUrl . '/rooms.php', [], $tmpCookie);
     t_assert($roomsPage['status'] === 200
         && str_contains($roomsPage['body'], 'Room invite regression')

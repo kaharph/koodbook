@@ -336,8 +336,80 @@ document.addEventListener('DOMContentLoaded', () => {
     replyPollTimer = null;
   }
 
+  // A finished group call is stored as a marker line in the thread, so it can
+  // be drawn as an entry instead of raw text. This mirrors call_log_data() and
+  // call_log_text() in includes/functions.php.
+  const CALL_LOG_PREFIX = '[[koodbook-call]]';
+  const CALL_LOG_STATUSES = ['answered', 'declined', 'cancelled', 'missed', 'failed'];
+
+  function parseCallLog(body) {
+    const text = typeof body === 'string' ? body.trim() : '';
+    if (!text.startsWith(CALL_LOG_PREFIX)) return null;
+    let data;
+    try {
+      data = JSON.parse(text.slice(CALL_LOG_PREFIX.length));
+    } catch {
+      return null;
+    }
+    if (!data || typeof data !== 'object' || !CALL_LOG_STATUSES.includes(data.status)) return null;
+    return {
+      media: data.media === 'audio' ? 'audio' : 'video',
+      status: data.status,
+      seconds: Math.max(0, Math.min(86400, Number(data.seconds) || 0)),
+      people: Math.max(0, Math.min(99, Number(data.people) || 0)),
+    };
+  }
+
+  function callDurationText(seconds) {
+    const total = Math.max(0, Math.trunc(seconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const rest = total % 60;
+    const pad = (value) => String(value).padStart(2, '0');
+    return hours > 0 ? hours + ':' + pad(minutes) + ':' + pad(rest) : minutes + ':' + pad(rest);
+  }
+
+  const CALL_LOG_ICONS = {
+    video: '<rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5z"/>',
+    mic: '<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/><path d="M8.5 21.5h7"/>',
+  };
+
+  function callLogNode(call) {
+    const noun = call.media === 'audio' ? 'voice call' : 'video call';
+    const wrap = document.createElement('span');
+    wrap.className = 'call-log';
+    wrap.dataset.callLog = call.status;
+    if (call.people > 0) wrap.dataset.callGroup = String(call.people);
+
+    const iconEl = document.createElement('span');
+    iconEl.className = 'call-log-icon';
+    iconEl.innerHTML = '<svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none"'
+      + ' stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + CALL_LOG_ICONS[call.media === 'audio' ? 'mic' : 'video'] + '</svg>';
+    wrap.appendChild(iconEl);
+
+    const text = document.createElement('span');
+    text.className = 'call-log-text';
+    const title = document.createElement('strong');
+    title.textContent = call.people > 0
+      ? 'Group ' + noun
+      : (call.media === 'audio' ? 'Voice call' : 'Video call');
+    text.appendChild(title);
+    const detail = call.people > 0
+      ? callDurationText(call.seconds) + ' · ' + call.people + (call.people === 1 ? ' person' : ' people')
+      : (call.status === 'answered' ? callDurationText(call.seconds) : 'Missed ' + noun);
+    if (detail) {
+      const small = document.createElement('small');
+      small.textContent = detail;
+      text.appendChild(small);
+    }
+    wrap.appendChild(text);
+    return wrap;
+  }
+
   function makeRow(message) {
     const mine = Number(message.sender_id) === Number(config.userId);
+    const callLog = parseCallLog(message.body);
     const row = document.createElement('div');
     row.className = 'message-row ' + (mine ? 'from-me' : 'from-peer');
     if (message.id) row.dataset.messageId = message.id;
@@ -366,7 +438,9 @@ document.addEventListener('DOMContentLoaded', () => {
       bubble.appendChild(gone);
     } else {
       if (message.reply) bubble.appendChild(makeReplyQuote(message.reply, mine));
-      if (message.body) {
+      if (callLog) {
+        bubble.appendChild(callLogNode(callLog));
+      } else if (message.body) {
         const parts = splitGif(message.body);
         if (parts.text) bubble.appendChild(document.createTextNode(parts.text));
         if (parts.gif) {
@@ -388,7 +462,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const meta = document.createElement('div');
     meta.className = 'message-meta';
     meta.textContent = formatTime(message.created_at);
-    const actions = makeActions(message);
+    const actions = callLog ? null : makeActions(message);
     if (actions) bubble.appendChild(actions);
     row.append(bubble);
     const chips = reactions.chips(message.reactions);

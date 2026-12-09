@@ -176,13 +176,48 @@ function ws_room_call_leave(array &$clients, array &$roomCalls, int $conversatio
         }
     }
     unset($roomCalls[$conversationId][$userId]);
-    if (!$roomCalls[$conversationId]) unset($roomCalls[$conversationId]);
+    if (!$roomCalls[$conversationId]) {
+        unset($roomCalls[$conversationId]);
+        // Everyone has left, so the call is over: one entry for the room.
+        ws_room_call_close($clients, $conversationId);
+    }
     ws_room_call_broadcast($clients, $roomCalls, $conversationId, [
         'type' => 'room_call',
         'action' => 'peer_left',
         'conversation_id' => $conversationId,
         'peer_id' => $userId,
     ]);
+}
+
+/**
+ * Write one chat entry when the last member leaves a group call. It says how
+ * long the call lasted and how many people were in it, so the rest of the room
+ * hears about a call it missed.
+ */
+function ws_room_call_close(array &$clients, int $conversationId): void {
+    global $roomCallInfo;
+    $info = $roomCallInfo[$conversationId] ?? null;
+    if (!$info) return;
+    unset($roomCallInfo[$conversationId]);
+    $seconds = max(0, (int)round(microtime(true) - (float)$info['started_at']));
+    $message = ws_db(fn(PDO $pdo) => record_group_call_log($pdo, $conversationId, (int)$info['started_by'], [
+        'media' => 'video',
+        'status' => 'answered',
+        'seconds' => $seconds,
+        'people' => (int)$info['people'],
+    ]));
+    if (!$message) {
+        ws_log("group call {$conversationId} ended: chat entry not written");
+        return;
+    }
+    $memberIds = ws_room_member_ids($conversationId);
+    $outgoing = ['type' => 'message', 'message' => $message, 'client_id' => null];
+    foreach ($clients as $otherId => $other) {
+        if (in_array((int)($other['user_id'] ?? 0), $memberIds, true)) {
+            ws_send($clients, $otherId, $outgoing);
+        }
+    }
+    ws_log("group call {$conversationId} ended after {$seconds}s with {$info['people']} people, logged as message {$message['id']}");
 }
 
 function ws_online_ids(array $clients): array {
@@ -215,7 +250,7 @@ function ws_close(array &$clients, int $clientId): void {
 /* ---------- protocol ---------- */
 
 function ws_handle(array &$clients, int $clientId, string $payload, array &$calls): void {
-    global $roomCalls;
+    global $roomCalls, $roomCallInfo;
     $data = json_decode($payload, true);
     if (!is_array($data)) return;
     $type = (string)($data['type'] ?? '');
@@ -339,6 +374,18 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
             $name = (string)($clients[$clientId]['name'] ?? 'Someone');
             $roomCalls[$conversationId][$userId] = $name;
             $clients[$clientId]['room_call'] = $conversationId;
+            // Remember the call so one chat entry can be written when it ends.
+            if (!isset($roomCallInfo[$conversationId])) {
+                $roomCallInfo[$conversationId] = [
+                    'started_by' => $userId,
+                    'started_at' => microtime(true),
+                    'people' => 0,
+                ];
+            }
+            $roomCallInfo[$conversationId]['people'] = max(
+                (int)$roomCallInfo[$conversationId]['people'],
+                count($roomCalls[$conversationId])
+            );
             ws_send($clients, $clientId, [
                 'type' => 'room_call',
                 'action' => 'joined',
@@ -664,6 +711,8 @@ $clients = [];
 $calls = [];
 // Live group calls: conversation id => [user id => name]. Read by ws_close().
 $roomCalls = [];
+// Who started each live group call, when, and how many people joined.
+$roomCallInfo = [];
 $lastSweep = time();
 
 while (true) {

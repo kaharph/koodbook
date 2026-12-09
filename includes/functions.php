@@ -3808,6 +3808,8 @@ function call_log_body(array $call): string
         'media' => ($call['media'] ?? '') === 'audio' ? 'audio' : 'video',
         'status' => in_array($status, CALL_LOG_STATUSES, true) ? $status : 'missed',
         'seconds' => max(0, min(86400, (int)($call['seconds'] ?? 0))),
+        // 0 for a call between two people; the peak head count in a group call.
+        'people' => max(0, min(99, (int)($call['people'] ?? 0))),
     ], JSON_UNESCAPED_SLASHES);
 }
 
@@ -3824,6 +3826,7 @@ function call_log_data(string $body): ?array
         'media' => ($data['media'] ?? '') === 'audio' ? 'audio' : 'video',
         'status' => $status,
         'seconds' => max(0, min(86400, (int)($data['seconds'] ?? 0))),
+        'people' => max(0, min(99, (int)($data['people'] ?? 0))),
     ];
 }
 
@@ -3848,6 +3851,12 @@ function call_log_text(array $call, bool $mine): array
 {
     $noun = ($call['media'] ?? 'video') === 'audio' ? 'Voice call' : 'Video call';
     $lower = strtolower($noun);
+    $people = (int)($call['people'] ?? 0);
+    if ($people > 0) {
+        // A group call reads the same for every member of the room.
+        return ['Group ' . $lower, call_duration_text((int)($call['seconds'] ?? 0))
+            . ' · ' . $people . ' ' . ($people === 1 ? 'person' : 'people')];
+    }
     switch ((string)($call['status'] ?? 'missed')) {
         case 'answered':
             return [$noun, call_duration_text((int)($call['seconds'] ?? 0))];
@@ -3866,6 +3875,11 @@ function call_log_text(array $call, bool $mine): array
 function call_log_snippet(array $call): string
 {
     $noun = ($call['media'] ?? 'video') === 'audio' ? 'Voice call' : 'Video call';
+    $people = (int)($call['people'] ?? 0);
+    if ($people > 0) {
+        return 'Group ' . strtolower($noun) . ' · ' . call_duration_text((int)($call['seconds'] ?? 0))
+            . ' · ' . $people . ' ' . ($people === 1 ? 'person' : 'people');
+    }
     return (string)($call['status'] ?? '') === 'answered'
         ? $noun . ' · ' . call_duration_text((int)($call['seconds'] ?? 0))
         : 'Missed ' . strtolower($noun);
@@ -3876,13 +3890,16 @@ function call_log_html(array $call, bool $mine): string
 {
     [$title, $detail] = call_log_text($call, $mine);
     $icon = ($call['media'] ?? 'video') === 'audio' ? 'mic' : 'video';
-    return '<span class="call-log" data-call-log="' . e((string)$call['status']) . '">'
+    $people = (int)($call['people'] ?? 0);
+    return '<span class="call-log" data-call-log="' . e((string)$call['status']) . '"'
+        . ($people > 0 ? ' data-call-group="' . $people . '"' : '') . '>'
         . '<span class="call-log-icon">' . icon($icon) . '</span>'
         . '<span class="call-log-text"><strong>' . e($title) . '</strong>'
         . ($detail !== '' ? '<small>' . e($detail) . '</small>' : '')
         . '</span>'
-        . '<button class="call-log-back" type="button" data-call-back aria-label="Call back">'
-        . icon($icon) . '<span>Call back</span></button>'
+        // A group call has no single person to call back.
+        . ($people > 0 ? '' : '<button class="call-log-back" type="button" data-call-back aria-label="Call back">'
+            . icon($icon) . '<span>Call back</span></button>')
         . '</span>';
 }
 
@@ -3901,6 +3918,23 @@ function record_call_log(PDO $pdo, int $callerId, int $calleeId, array $call): ?
         $message = store_chat_message($pdo, $conversationId, $callerId, null, null, call_log_body($call), []);
         $message['recipient_id'] = $calleeId;
         return $message;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+/**
+ * Store a finished group call as one entry in the conversation it happened in,
+ * so the rest of the room sees that a call took place. The entry is written for
+ * the member who started the call. Failures are swallowed: a call must never
+ * break because its chat entry could not be written.
+ */
+function record_group_call_log(PDO $pdo, int $conversationId, int $senderId, array $call): ?array
+{
+    if ($conversationId <= 0 || $senderId <= 0) return null;
+    if ((int)($call['people'] ?? 0) < 1) return null;
+    try {
+        return store_chat_message($pdo, $conversationId, $senderId, null, null, call_log_body($call), []);
     } catch (Throwable $e) {
         return null;
     }
