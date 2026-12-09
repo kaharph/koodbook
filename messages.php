@@ -163,6 +163,10 @@ if ($group) {
         'token' => ws_token_for_user($pdo, $userId),
         'tokenUrl' => url('ws_token.php'),
         'pollUrl' => url('messages_poll.php'),
+        'userName' => (string)$user['name'],
+        'iceServers' => call_ice_servers(),
+        // Must match WS_ROOM_CALL_MAX in ws-server.php.
+        'callLimit' => 6,
         'lastMessageId' => $thread ? (int)end($thread)['id'] : 0,
     ];
 }
@@ -283,6 +287,7 @@ require __DIR__ . '/includes/header.php';
                         <?php if (count($groupMembers) > 4): ?><span class="room-member-more">+<?= count($groupMembers) - 4 ?></span><?php endif; ?>
                     </div>
                 <?php endif; ?>
+                <button class="message-icon-button" type="button" data-room-call-start title="Start a group video call" aria-label="Start a group video call with <?= e($group['title']) ?>"><?= icon('video') ?></button>
                 <details class="conversation-menu">
                     <summary class="message-icon-button" title="Conversation options" aria-label="Conversation options"><?= icon('more') ?></summary>
                     <div class="conversation-menu-panel">
@@ -299,6 +304,7 @@ require __DIR__ . '/includes/header.php';
                     </div>
                 </details>
             </header>
+            <?php require __DIR__ . '/includes/room_call_panel.php'; ?>
             <?php else: ?>
             <header class="message-panel-head">
                 <?= avatar_html($peer['profile_picture'], $peer['name'], 'avatar avatar-small') ?>
@@ -456,5 +462,6 @@ require __DIR__ . '/includes/header.php';
 <script src="<?= e(url('assets/message-actions.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/message-actions.js') ? (string)filemtime(__DIR__ . '/assets/message-actions.js') : '1') ?>" defer></script>
 <script src="<?= e(url('assets/chat-delivery.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/chat-delivery.js') ? (string)filemtime(__DIR__ . '/assets/chat-delivery.js') : '1') ?>" defer></script>
 <script src="<?= e(url('assets/room.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/room.js') ? (string)filemtime(__DIR__ . '/assets/room.js') : '1') ?>" defer></script>
+<script src="<?= e(url('assets/room-call.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/room-call.js') ? (string)filemtime(__DIR__ . '/assets/room-call.js') : '1') ?>" defer></script>
 <?php endif; ?>
 <?php require __DIR__ . '/includes/footer.php'; ?>

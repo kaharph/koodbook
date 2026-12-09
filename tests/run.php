@@ -1527,6 +1527,11 @@ try {
             && $linkItems[0]['host'] === 'example.com', 'conversation media extracts links from message text');
 
         $groupPage = t_request($baseUrl . '/messages.php?group=' . $regressionGroupId, [], $tmpCookie);
+        t_assert(str_contains($groupPage['body'], 'data-room-call-start')
+            && str_contains($groupPage['body'], 'data-room-call-grid')
+            && str_contains($groupPage['body'], 'assets/room-call.js')
+            && str_contains($groupPage['body'], '"callLimit"'),
+            'a group chat offers the group video call button, panel and settings');
         t_assert($groupPage['status'] === 200 && str_contains($groupPage['body'], 'conversation-menu-panel')
             && str_contains($groupPage['body'], 'Change name') && str_contains($groupPage['body'], 'Add people')
             && str_contains($groupPage['body'], 'Photos, files &amp; links')
