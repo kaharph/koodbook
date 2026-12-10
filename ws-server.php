@@ -162,13 +162,8 @@ function ws_room_call_broadcast(array &$clients, array $roomCalls, int $conversa
     }
 }
 
-/**
- * Take an account out of a room call and tell the people still in it. Another
- * tab of the same account can hold the same seat, so the seat is only removed
- * after the last connection of that account left.
- */
 /** Tell the other members, wherever they are on the site, that a call started. */
-function ws_room_call_invite(array &$clients, array $roomCalls, int $conversationId, int $starterId, string $starterName): void {
+function ws_room_call_invite(array &$clients, array $roomCalls, int $conversationId, int $starterId, string $starterName, string $media = 'video', int $onlyUserId = 0): void {
     $info = ws_db(function (PDO $pdo) use ($conversationId): array {
         $members = $pdo->prepare('SELECT user_id FROM conversation_participants WHERE conversation_id = ?');
         $members->execute([$conversationId]);
@@ -185,9 +180,12 @@ function ws_room_call_invite(array &$clients, array $roomCalls, int $conversatio
     $conversation = $info['conversation'];
     $title = trim((string)($conversation['project_title'] ?? ''));
     if ($title === '') $title = trim((string)($conversation['title'] ?? ''));
-    $url = !empty($conversation['project_id'])
+    $isRoom = !empty($conversation['project_id']);
+    $media = $media === 'audio' ? 'audio' : 'video';
+    $url = $isRoom
         ? 'room.php?id=' . (int)$conversation['project_id']
-        : 'messages.php?group=' . $conversationId;
+        : 'messages.php?group=' . $conversationId . '&joincall=1'
+            . ($media === 'audio' ? '&media=audio' : '');
     $invite = [
         'type' => 'room_call',
         'action' => 'invite',
@@ -196,19 +194,77 @@ function ws_room_call_invite(array &$clients, array $roomCalls, int $conversatio
         'from' => $starterId,
         'from_name' => $starterName,
         'url' => $url,
+        'room' => $isRoom,
+        'media' => $media,
     ];
+    global $roomCallNotified;
     $sent = 0;
+    $told = [];
     foreach ($clients as $otherId => $other) {
         $memberId = (int)($other['user_id'] ?? 0);
-        if ($memberId <= 0 || $memberId === $starterId) continue;
+        if ($memberId <= 0) continue;
+        if ($memberId === $starterId && $onlyUserId === 0) continue;
+        if ($onlyUserId > 0 && $memberId !== $onlyUserId) continue;
         if (!in_array($memberId, $info['members'], true)) continue;
         if (isset($roomCalls[$conversationId][$memberId])) continue;
+        // A member is told about this call once. A later page load, an answer
+        // or a leave must not bring the same notice back.
+        if ($onlyUserId === 0 && !empty($roomCallNotified[$conversationId][$memberId])) continue;
         ws_send($clients, $otherId, $invite);
+        // Every connection of this member is told; the mark waits until the
+        // loop ends so the second tab is not skipped.
+        $told[$memberId] = true;
         $sent++;
+    }
+    foreach (array_keys($told) as $toldId) {
+        $roomCallNotified[$conversationId][$toldId] = true;
     }
     ws_log("room_call invite {$conversationId} from {$starterId} to {$sent} connection(s)");
 }
 
+/**
+ * A member who opens the site during a group call was not there when it
+ * started, so no invite reached them. Send the same notice to their new
+ * connection: the pop-up card then shows on any page, as a one-to-one call
+ * does. A group call notice, not a call, so nothing is written here.
+ */
+function ws_room_call_notice_running(array &$clients, int $clientId, int $userId): void {
+    global $roomCalls, $roomCallInfo, $roomCallNotified;
+    if (!$roomCalls || $userId <= 0) return;
+    $mine = ws_db(function (PDO $pdo) use ($userId): array {
+        $stmt = $pdo->prepare('SELECT conversation_id FROM conversation_participants WHERE user_id = ?');
+        $stmt->execute([$userId]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    });
+    if (!$mine) return;
+    foreach ($roomCalls as $conversationId => $seats) {
+        $conversationId = (int)$conversationId;
+        if (!in_array($conversationId, $mine, true)) continue;
+        // Already in the call: the panel is their place, not a notice.
+        if (isset($seats[$userId])) continue;
+        // Told once for this call: no second notice on the next page load,
+        // whether they joined, declined or left it.
+        if (!empty($roomCallNotified[$conversationId][$userId])) continue;
+        $info = $roomCallInfo[$conversationId] ?? [];
+        $starterId = (int)($info['started_by'] ?? array_key_first($seats));
+        ws_room_call_invite(
+            $clients,
+            $roomCalls,
+            $conversationId,
+            $starterId,
+            (string)($seats[$starterId] ?? 'A member'),
+            (string)($info['media'] ?? 'video'),
+            $userId
+        );
+        ws_log("room_call {$conversationId} running, notice sent to {$userId}");
+    }
+}
+
+/**
+ * Take an account out of a room call and tell the people still in it. Another
+ * tab of the same account can hold the same seat, so the seat is only removed
+ * after the last connection of that account left.
+ */
 function ws_room_call_leave(array &$clients, array &$roomCalls, int $conversationId, int $userId, string $reason = ''): void {
     if (!isset($roomCalls[$conversationId][$userId])) return;
     foreach ($clients as $other) {
@@ -253,13 +309,24 @@ function ws_room_call_leave(array &$clients, array &$roomCalls, int $conversatio
  * hears about a call it missed.
  */
 function ws_room_call_close(array &$clients, int $conversationId): void {
-    global $roomCallInfo;
+    global $roomCallInfo, $roomCallNotified;
     $info = $roomCallInfo[$conversationId] ?? null;
     if (!$info) return;
     unset($roomCallInfo[$conversationId]);
+    // The next call in this chat starts its notices fresh.
+    unset($roomCallNotified[$conversationId]);
+    // A member may still hold the notice card for this call. Tell every
+    // member's connection the call is over so the card closes itself.
+    $memberIds = ws_room_member_ids($conversationId);
+    $ended = ['type' => 'room_call', 'action' => 'ended', 'conversation_id' => $conversationId];
+    foreach ($clients as $otherId => $other) {
+        if (in_array((int)($other['user_id'] ?? 0), $memberIds, true)) {
+            ws_send($clients, $otherId, $ended);
+        }
+    }
     $seconds = max(0, (int)round(microtime(true) - (float)$info['started_at']));
     $message = ws_db(fn(PDO $pdo) => record_group_call_log($pdo, $conversationId, (int)$info['started_by'], [
-        'media' => 'video',
+        'media' => (string)($info['media'] ?? 'video'),
         'status' => 'answered',
         'seconds' => $seconds,
         'people' => (int)$info['people'],
@@ -268,7 +335,6 @@ function ws_room_call_close(array &$clients, int $conversationId): void {
         ws_log("group call {$conversationId} ended: chat entry not written");
         return;
     }
-    $memberIds = ws_room_member_ids($conversationId);
     $outgoing = ['type' => 'message', 'message' => $message, 'client_id' => null];
     foreach ($clients as $otherId => $other) {
         if (in_array((int)($other['user_id'] ?? 0), $memberIds, true)) {
@@ -308,7 +374,7 @@ function ws_close(array &$clients, int $clientId): void {
 /* ---------- protocol ---------- */
 
 function ws_handle(array &$clients, int $clientId, string $payload, array &$calls): void {
-    global $roomCalls, $roomCallInfo;
+    global $roomCalls, $roomCallInfo, $roomCallNotified;
     $data = json_decode($payload, true);
     if (!is_array($data)) return;
     $type = (string)($data['type'] ?? '');
@@ -341,6 +407,8 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
                 ws_send($clients, $otherId, ['type' => 'presence', 'user_id' => $userId, 'online' => true]);
             }
         }
+        // A call may already be running in one of their chats.
+        ws_room_call_notice_running($clients, $clientId, $userId);
         ws_log("user {$userId} authenticated");
         return;
     }
@@ -425,11 +493,13 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
                 'count' => count($people),
                 'names' => $people,
                 'host' => (int)($roomCallInfo[$conversationId]['host'] ?? 0),
+                'media' => (string)($roomCallInfo[$conversationId]['media'] ?? 'video'),
             ]);
             return;
         }
 
         if ($action === 'join') {
+            $media = (string)($data['media'] ?? '') === 'audio' ? 'audio' : 'video';
             $users = $roomCalls[$conversationId] ?? [];
             if (!isset($users[$userId]) && count($users) >= WS_ROOM_CALL_MAX) {
                 ws_send($clients, $clientId, [
@@ -447,6 +517,8 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
             }
             $name = (string)($clients[$clientId]['name'] ?? 'Someone');
             $roomCalls[$conversationId][$userId] = $name;
+            // A member in the call has answered it: no notice for them again.
+            $roomCallNotified[$conversationId][$userId] = true;
             $clients[$clientId]['room_call'] = $conversationId;
             // Remember the call so one chat entry can be written when it ends.
             if (!isset($roomCallInfo[$conversationId])) {
@@ -457,6 +529,9 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
                     // The member who started the call runs it: they may mute or
                     // remove the others.
                     'host' => $userId,
+                    // A chat group call can be a voice call; the notice and the
+                    // entry in the thread name the kind it was.
+                    'media' => $media,
                 ];
             }
             $roomCallInfo[$conversationId]['people'] = max(
@@ -481,7 +556,7 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
             // A call that starts now: ask the other members to join, wherever
             // they are on the site, so a group call is not missed.
             if (count($users) === 0) {
-                ws_room_call_invite($clients, $roomCalls, $conversationId, $userId, $name);
+                ws_room_call_invite($clients, $roomCalls, $conversationId, $userId, $name, $media);
             }
             ws_log("room_call join {$conversationId} by {$userId}");
             return;
@@ -878,6 +953,8 @@ $calls = [];
 $roomCalls = [];
 // Who started each live group call, when, and how many people joined.
 $roomCallInfo = [];
+// Members already told about a running group call: conversation id => user id.
+$roomCallNotified = [];
 $lastSweep = time();
 
 while (true) {

@@ -1395,3 +1395,55 @@
     transform: none;
   }
 }
+
+/* ---------- Group chat call card ---------- */
+
+/* The call panel sits on the dark call card, so it must not paint its own
+   surface over it. Its title and control bar follow a one-to-one call here: a
+   light bar with ink text. */
+[data-theme="brutal"] .call-card .room-call {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+/* One light strip under the tiles: the title on the left, the buttons on the
+   right, with no box of their own. */
+[data-theme="brutal"] .call-card .room-call-head,
+[data-theme="brutal"] .call-card .room-call-bar {
+  background: var(--brutal-card);
+  border: 0;
+  box-shadow: none;
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .call-card .room-call-head h2,
+[data-theme="brutal"] .call-card .room-call-status,
+[data-theme="brutal"] .call-card .room-call-close {
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .call-card .room-call-status.is-error {
+  color: #B3261E;
+}
+
+[data-theme="brutal"] .call-card .room-call-bar .button-secondary {
+  background: var(--brutal-card);
+  border-color: var(--brutal-ink);
+  color: var(--brutal-ink);
+}
+
+[data-theme="brutal"] .call-card .room-call-bar [data-room-call-mute],
+[data-theme="brutal"] .call-card .room-call-bar [data-room-call-camera] {
+  border: 2px solid var(--brutal-ink);
+}
+
+[data-theme="brutal"] .call-card .room-call-bar .button-secondary.is-off {
+  background: var(--danger);
+  border-color: var(--brutal-ink);
+  color: #fff;
+}
+
+[data-theme="brutal"] .call-card .room-call-body {
+  border-bottom-color: var(--brutal-ink);
+}

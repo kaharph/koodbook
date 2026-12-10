@@ -287,7 +287,8 @@ require __DIR__ . '/includes/header.php';
                         <?php if (count($groupMembers) > 4): ?><span class="room-member-more">+<?= count($groupMembers) - 4 ?></span><?php endif; ?>
                     </div>
                 <?php endif; ?>
-                <button class="message-icon-button" type="button" data-room-call-start title="Start a group video call" aria-label="Start a group video call with <?= e($group['title']) ?>"><?= icon('video') ?></button>
+                <button class="message-icon-button" type="button" data-room-call-start data-call-media="audio" title="Start a group voice call" aria-label="Start a group voice call with <?= e($group['title']) ?>"><?= icon('phone') ?></button>
+                <button class="message-icon-button" type="button" data-room-call-start data-call-media="video" title="Start a group video call" aria-label="Start a group video call with <?= e($group['title']) ?>"><?= icon('video') ?></button>
                 <details class="conversation-menu">
                     <summary class="message-icon-button" title="Conversation options" aria-label="Conversation options"><?= icon('more') ?></summary>
                     <div class="conversation-menu-panel">
@@ -304,7 +305,6 @@ require __DIR__ . '/includes/header.php';
                     </div>
                 </details>
             </header>
-            <?php require __DIR__ . '/includes/room_call_panel.php'; ?>
             <?php else: ?>
             <header class="message-panel-head">
                 <?= avatar_html($peer['profile_picture'], $peer['name'], 'avatar avatar-small') ?>
@@ -313,7 +313,8 @@ require __DIR__ . '/includes/header.php';
                     <?php if (!empty($peer['headline'])): ?><small><?= e($peer['headline']) ?></small><?php endif; ?>
                 </div>
                 <span class="presence" data-peer-status><span class="presence-dot" data-peer-presence aria-hidden="true"></span><span data-peer-status-text>Offline</span></span>
-                <button class="message-icon-button message-call" type="button" data-call-start title="Start a video call" aria-label="Start a video call with <?= e($peer['name']) ?>"><?= icon('video') ?></button>
+                <button class="message-icon-button message-call" type="button" data-call-start data-voice-call-start data-call-media="audio" title="Start a voice call" aria-label="Start a voice call with <?= e($peer['name']) ?>"><?= icon('phone') ?></button>
+                <button class="message-icon-button message-call" type="button" data-call-start data-call-media="video" title="Start a video call" aria-label="Start a video call with <?= e($peer['name']) ?>"><?= icon('video') ?></button>
                 <details class="conversation-menu">
                     <summary class="message-icon-button" title="Conversation options" aria-label="Conversation options"><?= icon('more') ?></summary>
                     <div class="conversation-menu-panel">
@@ -424,6 +425,7 @@ require __DIR__ . '/includes/header.php';
         <?php endif; ?>
     </section>
 </div>
+<?php if ($group): ?><?php $roomCallAsModal = true; require __DIR__ . '/includes/room_call_panel.php'; ?><?php endif; ?>
 <script src="<?= e(url('assets/new-chat.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/new-chat.js') ? (string)filemtime(__DIR__ . '/assets/new-chat.js') : '1') ?>" defer></script>
 <?php if ($peer): ?>
 <script type="application/json" id="messaging-config"><?= json_encode($messagingConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>

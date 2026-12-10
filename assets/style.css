@@ -2474,6 +2474,7 @@ summary:focus-visible,
 .call-actions .call-accept:hover, .call-actions .call-accept:focus-within { background: #2C8F5C; border-color: #2C8F5C; }
 .call-actions .call-decline, .call-actions .call-hangup { background: var(--danger); border-color: var(--danger); }
 .call-actions .call-decline:hover, .call-actions .call-hangup:hover { background: #A93226; border-color: #A93226; }
+.call-actions .phone-down { transform: rotate(135deg); }
 @media (max-width: 600px) {
     .call-overlay { padding: 0; }
     .call-card { width: 100%; min-height: 100%; border-radius: 0; }
@@ -2590,6 +2591,43 @@ summary:focus-visible,
 .room-call-toasts { position: absolute; top: 10px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0; pointer-events: none; }
 .room-call-toasts:empty { display: none; }
 .room-call-toast { padding: 3px 10px; border-radius: var(--radius-sm); background: var(--charcoal); color: #fff; font-size: 11.5px; font-weight: 600; box-shadow: var(--shadow-sm); }
+/* A group chat shows its call in the call card, not inside the conversation:
+   the tiles on top, then one bar with the title on the left and the controls on
+   the right, as a one-to-one call has it. A project room keeps its own panel. */
+.room-call-overlay .call-card { width: min(760px, 100%); }
+.call-card .room-call { display: flex; flex-wrap: wrap; align-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: #fff; }
+.call-card .room-call-body { order: 1; flex: 1 0 100%; padding: 12px 16px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); color: #FFFCF2; }
+.call-card .room-call-head { order: 2; flex: 1 1 0; min-width: 0; justify-content: flex-start; gap: 10px; margin: 0; padding: 10px 4px 10px 16px; }
+.call-card .room-call-head h2 { font-size: 14px; font-weight: 600; color: #fff; }
+.call-card .room-call-status { color: rgba(255, 255, 255, 0.72); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-card .room-call-status.is-error { color: #FFB4A8; }
+.call-card .room-call-close { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.22); color: #fff; }
+.call-card .room-call-close:hover, .call-card .room-call-close:focus-visible { border-color: #fff; color: #fff; }
+.call-card .room-call-people h3 { color: #fff; }
+.call-card .room-call-people h3 span { color: rgba(255, 255, 255, 0.72); }
+.call-card .room-call-person { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); }
+.call-card .room-call-person-flags { color: rgba(255, 255, 255, 0.72); }
+.call-card .room-call-person-action { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.22); color: #fff; }
+.call-card .room-call-bar { order: 3; flex: 0 0 auto; justify-content: flex-end; gap: 6px; margin: 0; padding: 10px 16px 10px 4px; }
+.call-card .room-call-bar .button { height: 38px; padding: 0 12px; font-size: 12.5px; }
+.call-card .room-call-bar .button-secondary { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.22); color: #fff; }
+/* Every control is a round button in the bar, as a one-to-one call has it. */
+.call-card .room-call-bar [data-room-call-mute],
+.call-card .room-call-bar [data-room-call-camera],
+.call-card .room-call-bar .room-call-leave { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0; border-radius: 50%; }
+.call-card .room-call-bar .room-call-leave { background: var(--danger); border-color: var(--danger); color: #fff; }
+.call-card .room-call-bar .room-call-leave:hover, .call-card .room-call-bar .room-call-leave:focus-visible { background: #A93226; border-color: #A93226; color: #fff; }
+/* The label stays for screen readers; the button shows the icon alone. */
+.call-card .room-call-bar .room-call-leave span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.call-card .room-call-bar svg { width: 18px; height: 18px; }
+.call-card .room-call-bar .button[data-room-call-join] { background: #35A46B; border-color: #35A46B; color: #fff; border-radius: 999px; }
+.call-card .room-call-bar .button[data-room-call-join]:hover, .call-card .room-call-bar .button[data-room-call-join]:focus-visible { background: #2C8F5C; border-color: #2C8F5C; }
+.call-card .room-call-bar .button-secondary.is-off { background: var(--danger); border-color: var(--danger); color: #fff; }
+.call-card .room-call-toasts { top: 12px; right: 16px; bottom: auto; }
+@media (max-width: 600px) {
+    .call-card .room-call-head { flex: 1 0 100%; padding: 10px 16px 0; }
+    .call-card .room-call-bar { flex: 1 0 100%; justify-content: flex-start; padding: 8px 16px 14px; }
+}
 @media (max-width: 760px) {
     .room-call-body { grid-template-columns: 1fr; }
     .room-call-people-list { flex-direction: row; flex-wrap: wrap; }

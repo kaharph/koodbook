@@ -38,6 +38,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const cameraOnIcon = overlay.querySelector('[data-icon-video]');
   const cameraOffIcon = overlay.querySelector('[data-icon-video-off]');
 
+  // The group call notice is the same card, with the same buttons, as a
+  // one-to-one call. It is printed on every page by includes/call_dialog.php.
+  const groupOverlay = document.querySelector('[data-group-call-overlay]');
+  const groupTitle = groupOverlay ? groupOverlay.querySelector('[data-group-call-title]') : null;
+  const groupPlaceholder = groupOverlay ? groupOverlay.querySelector('[data-group-call-placeholder]') : null;
+  const groupNote = groupOverlay ? groupOverlay.querySelector('[data-group-call-note]') : null;
+  const groupJoin = groupOverlay ? groupOverlay.querySelector('[data-group-call-join]') : null;
+  const groupDismiss = groupOverlay ? groupOverlay.querySelector('[data-group-call-dismiss]') : null;
+  let groupInviteTimer = null;
+
   const IDLE = 'idle';
   const CALLING = 'calling';
   const RINGING = 'ringing';
@@ -58,6 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let pc = null;
   let localStream = null;
+  let remoteStream = null;
   let callId = '';
   let state = IDLE;
   let media = 'video';
@@ -302,11 +313,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     pc.addEventListener('track', (event) => {
-      const stream = event.streams[0] || new MediaStream([event.track]);
+      if (!remoteStream) remoteStream = new MediaStream();
+      remoteStream.addTrack(event.track);
       if (remoteVideo) {
-        remoteVideo.srcObject = stream;
-        remoteVideo.hidden = false;
+        remoteVideo.srcObject = remoteStream;
         remoteVideo.play().catch(() => { /* muted-by-default remote playback */ });
+        remoteVideo.hidden = event.track.kind !== 'video' && remoteStream.getVideoTracks().length === 0;
       }
       if (event.track.kind === 'video') setPlaceholder('');
     });
@@ -317,7 +329,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state = ACTIVE;
         setTitle(media === 'audio' ? 'Voice call with ' + peerName : 'Video call with ' + peerName);
         setNote('');
-        setPlaceholder('');
+        setPlaceholder(media === 'audio' ? 'Voice call' : '');
         render();
       }
       if (pc.connectionState === 'failed') {
@@ -345,7 +357,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- call lifecycle ---------- */
 
-  async function startCall(to, name) {
+  async function startCall(to, name, requestedMedia) {
+    const callMedia = requestedMedia === 'audio' ? 'audio' : 'video';
     if (!to || to === myId) return;
     if (state !== IDLE) {
       // "Call ended" stays on screen for a few seconds; a Call back click then
@@ -383,7 +396,7 @@ document.addEventListener('DOMContentLoaded', () => {
     peerId = to;
     peerName = name || 'this developer';
     callId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    media = 'video';
+    media = callMedia;
     muted = false;
     cameraOn = true;
     state = CALLING;
@@ -393,7 +406,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setPlaceholder('Calling…');
 
     try {
-      localStream = await getMedia(true);
+      localStream = await getMedia(media === 'video');
     } catch (error) {
       hangUp(mediaErrorText(error));
       return;
@@ -414,9 +427,10 @@ document.addEventListener('DOMContentLoaded', () => {
         action: 'invite',
         to: peerId,
         call_id: callId,
-        // The entry in the chat says "Video call": the call was started from the
-        // video button, even when no camera was available to send.
-        media: 'video',
+        // The entry in the chat names the kind of call that was started: a call
+        // begun from the video button is a video call even when this device has
+        // no camera to send.
+        media: callMedia,
         sdp: pc.localDescription ? pc.localDescription.sdp : offer.sdp,
       });
       if (!sent) {
@@ -434,6 +448,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function onInvite(from, data) {
+    // A one-to-one call has the screen: the group notice has to go.
+    hideGroupInvite();
     const offerSdp = typeof data.sdp === 'string' ? data.sdp : '';
     if (!offerSdp) return;
     if (state !== IDLE) {
@@ -563,6 +579,7 @@ document.addEventListener('DOMContentLoaded', () => {
       remoteVideo.srcObject = null;
       remoteVideo.hidden = true;
     }
+    remoteStream = null;
     if (localVideo) {
       localVideo.srcObject = null;
       localVideo.hidden = true;
@@ -630,44 +647,88 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- group call notices ---------- */
 
-  // A group call started somewhere else. A member on another page gets a notice
-  // with a link into the conversation, so a group call is not missed.
-  function showGroupCallInvite(data) {
-    const roomEl = document.getElementById('room-config');
-    if (roomEl) {
-      try {
-        const room = JSON.parse(roomEl.textContent || '{}');
-        // This page shows the call panel for that very chat; it has its own button.
-        if (Number(room.conversationId) === Number(data.conversation_id)) return;
-      } catch { /* not this page's chat */ }
+  function hideGroupInvite() {
+    clearTimeout(groupInviteTimer);
+    groupInviteTimer = null;
+    if (groupOverlay) {
+      groupOverlay.hidden = true;
+      if (groupJoin) groupJoin.dataset.joinHere = '';
     }
+  }
+
+  // A group call started in a chat. Every member sees the same pop-up card as a
+  // one-to-one call, on every page, with the same accept and decline buttons.
+  function showGroupCallInvite(data) {
+    if (state !== IDLE) return; // a one-to-one call already has the screen
     const previous = document.querySelector('[data-group-call-invite]');
     if (previous) previous.remove();
     let href = String(data.url || '');
     try {
       href = new URL(href, location.href).href;
     } catch { /* keep the path as sent */ }
-    const toast = document.createElement('div');
-    toast.className = 'alert-toast alert';
-    toast.dataset.groupCallInvite = '';
-    toast.setAttribute('role', 'status');
-    const text = document.createElement('span');
-    text.className = 'alert-toast-text';
-    text.textContent = (data.from_name || 'A member') + ' started a group video call in '
-      + (data.title || 'a group chat') + '. ';
-    const link = document.createElement('a');
-    link.href = href;
-    link.textContent = 'Join the call';
-    text.appendChild(link);
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'alert-toast-close';
-    close.setAttribute('aria-label', 'Dismiss this notice');
-    close.textContent = '\u00d7';
-    close.addEventListener('click', () => toast.remove());
-    toast.append(text, close);
-    document.body.appendChild(toast);
-    setTimeout(() => { toast.remove(); }, 30000);
+    const isAudio = data.media === 'audio';
+    const fromName = String(data.from_name || 'A member');
+    const where = String(data.title || 'a group chat');
+    if (data.room) {
+      const toast = document.createElement('div');
+      toast.className = 'alert-toast alert';
+      toast.dataset.groupCallInvite = '';
+      toast.dataset.conversationId = String(data.conversation_id || '');
+      toast.setAttribute('role', 'status');
+      const text = document.createElement('span');
+      text.className = 'alert-toast-text';
+      text.textContent = (data.from_name || 'A member') + ' started a group video call in '
+        + (data.title || 'a group chat') + '. ';
+      const link = document.createElement('a');
+      link.href = href;
+      link.textContent = 'Join the call';
+      text.appendChild(link);
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'alert-toast-close';
+      close.setAttribute('aria-label', 'Dismiss this notice');
+      close.textContent = '\u00d7';
+      close.addEventListener('click', () => toast.remove());
+      toast.append(text, close);
+      document.body.appendChild(toast);
+      setTimeout(() => { toast.remove(); }, 30000);
+      return;
+    }
+    if (!groupOverlay) return;
+    // On the chat page the call panel is already open: the notice then joins
+    // there, without a page load.
+    let onThisChat = false;
+    const roomEl = document.getElementById('room-config');
+    if (roomEl) {
+      try {
+        const room = JSON.parse(roomEl.textContent || '{}');
+        onThisChat = Number(room.conversationId) === Number(data.conversation_id);
+      } catch { /* not this page's chat */ }
+    }
+    const roomCall = window.KoodbookRoomCall;
+    if (onThisChat && roomCall && roomCall.isJoined()) return;
+
+    groupOverlay.dataset.conversationId = String(data.conversation_id || '');
+    if (groupTitle) groupTitle.textContent = isAudio ? 'Group voice call' : 'Group video call';
+    if (groupPlaceholder) {
+      groupPlaceholder.textContent = fromName + ' started a group '
+        + (isAudio ? 'voice' : 'video') + ' call in ' + where + '.';
+      groupPlaceholder.hidden = false;
+    }
+    if (groupNote) {
+      groupNote.textContent = onThisChat
+        ? 'Accept to join the call in this chat.'
+        : 'Accept to open the chat and join the call.';
+      groupNote.hidden = false;
+    }
+    if (groupJoin) {
+      groupJoin.href = href;
+      groupJoin.dataset.joinMedia = isAudio ? 'audio' : 'video';
+      groupJoin.dataset.joinHere = onThisChat && roomCall ? '1' : '';
+    }
+    groupOverlay.hidden = false;
+    clearTimeout(groupInviteTimer);
+    groupInviteTimer = setTimeout(hideGroupInvite, 30000);
   }
 
   /* ---------- socket events ---------- */
@@ -691,6 +752,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (data.type === 'room_call' && data.action === 'invite') {
       showGroupCallInvite(data);
+      return;
+    }
+    if (data.type === 'room_call' && data.action === 'ended') {
+      // The call is over: a card still open for it must not invite anyone in.
+      const endedId = String(data.conversation_id || '');
+      if (groupOverlay && !groupOverlay.hidden
+          && groupOverlay.dataset.conversationId === endedId) {
+        hideGroupInvite();
+      }
+      document.querySelectorAll('[data-group-call-invite]').forEach((toast) => {
+        if (toast.dataset.conversationId === endedId) toast.remove();
+      });
       return;
     }
     if (data.type !== 'call') return;
@@ -727,7 +800,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // "Start a video call" on the chat page, and "Call back" on an old call entry.
   document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
-    const trigger = event.target.closest('[data-call-start], [data-call-back]');
+    const trigger = event.target.closest('[data-call-start], [data-voice-call-start], [data-call-back]');
     if (!trigger) return;
     event.preventDefault();
     const messagingEl = document.getElementById('messaging-config');
@@ -740,9 +813,28 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const to = Number(chat.peerId) || 0;
     if (!to) return;
-    startCall(to, String(chat.peerName || 'this developer'));
+    const isAudio = (trigger.dataset && trigger.dataset.callMedia === 'audio')
+      || trigger.hasAttribute('data-voice-call-start');
+    const callMedia = isAudio ? 'audio' : 'video';
+    startCall(to, String(chat.peerName || 'this developer'), callMedia);
   });
 
+  // The group notice: join in place on the chat page, or follow the link to the
+  // conversation and let it join there.
+  if (groupDismiss) groupDismiss.addEventListener('click', hideGroupInvite);
+  if (groupJoin) groupJoin.addEventListener('click', (event) => {
+    const roomCall = window.KoodbookRoomCall;
+    if (groupJoin.dataset.joinHere !== '1' || !roomCall || typeof roomCall.join !== 'function') return;
+    event.preventDefault();
+    const wanted = groupJoin.dataset.joinMedia === 'audio' ? 'audio' : 'video';
+    hideGroupInvite();
+    roomCall.join(wanted);
+  });
+  if (groupOverlay) {
+    groupOverlay.addEventListener('click', (event) => {
+      if (event.target === groupOverlay) hideGroupInvite();
+    });
+  }
   if (acceptButton) acceptButton.addEventListener('click', acceptCall);
   if (declineButton) declineButton.addEventListener('click', declineCall);
   if (hangupButton) hangupButton.addEventListener('click', () => hangUp('', true));
@@ -752,6 +844,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.target === overlay && (state === ENDED || state === IDLE)) hideOverlay();
   });
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && groupOverlay && !groupOverlay.hidden) {
+      hideGroupInvite();
+      return;
+    }
     if (event.key !== 'Escape' || overlay.hidden) return;
     if (state === RINGING) declineCall();
     else if (state === CALLING || state === CONNECTING || state === ACTIVE) hangUp('', true);
@@ -766,7 +862,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Other scripts may start a call (for example a future call button in a list).
   window.KoodbookCall = {
-    start: (to, name) => startCall(Number(to) || 0, String(name || 'this developer')),
+    start: (to, name, media) => startCall(Number(to) || 0, String(name || 'this developer'), media),
     isBusy: () => state !== IDLE,
     isLive: () => authenticated,
     userName: myName,

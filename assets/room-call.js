@@ -6,10 +6,12 @@
 // one stream to each of the others.
 document.addEventListener('DOMContentLoaded', () => {
   const panel = document.querySelector('[data-room-call]');
-  const startButton = document.querySelector('[data-room-call-start]');
+  // A group chat opens the panel inside the call modal; a room has no modal.
+  const overlay = document.querySelector('[data-room-call-overlay]');
+  const startButtons = Array.from(document.querySelectorAll('[data-room-call-start]'));
   const live = window.KoodbookRoomLive;
   const configEl = document.getElementById('room-config');
-  if (!panel || !startButton || !configEl || !live) return;
+  if (!panel || !startButtons.length || !configEl || !live) return;
 
   let config;
   try {
@@ -20,9 +22,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const conversationId = Number(config.conversationId) || 0;
   const myId = Number(config.userId) || 0;
   if (!conversationId || !myId) return;
+  const autoJoin = new URLSearchParams(location.search).has('joincall');
+  const autoMedia = new URLSearchParams(location.search).get('media') === 'audio' ? 'audio' : 'video';
+  let autoJoinAttempted = false;
+  // A group call is a video call unless it was started as a voice call.
+  let media = autoMedia;
 
   const grid = panel.querySelector('[data-room-call-grid]');
   const statusEl = panel.querySelector('[data-room-call-status]');
+  const titleEl = panel.querySelector('[data-room-call-title]');
   const closeButton = panel.querySelector('[data-room-call-close]');
   const joinButton = panel.querySelector('[data-room-call-join]');
   const muteButton = panel.querySelector('[data-room-call-mute]');
@@ -70,6 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function showPanel() {
+    if (overlay) overlay.hidden = false;
     panel.hidden = false;
     render();
     // A small panel can open below the fold; pull it into view.
@@ -79,7 +88,11 @@ document.addEventListener('DOMContentLoaded', () => {
   function paintStatus() {
     if (!joined) return;
     const total = peers.size + 1;
-    setStatus(total === 1 ? 'Waiting for the team — share the room link.' : total + ' in the call');
+    // A project room has a link to share; a chat group call does not.
+    const waiting = Number(config.projectId) > 0
+      ? 'Waiting for the team — share the room link.'
+      : 'Waiting for the others to join.';
+    setStatus(total === 1 ? waiting : total + ' in the call');
   }
 
   // Short notice over the tiles when somebody joins or leaves.
@@ -103,12 +116,14 @@ document.addEventListener('DOMContentLoaded', () => {
       muteButton.setAttribute('aria-label', muteButton.title);
       muteButton.hidden = !inCall;
     }
+    if (titleEl) titleEl.textContent = media === 'audio' ? 'Group voice call' : 'Group video call';
     if (cameraButton) {
       cameraButton.classList.toggle('is-off', !cameraOn);
       cameraButton.setAttribute('aria-pressed', cameraOn ? 'false' : 'true');
       cameraButton.title = cameraOn ? 'Turn camera off' : 'Turn camera on';
       cameraButton.setAttribute('aria-label', cameraButton.title);
-      cameraButton.hidden = !inCall || !localStream || localStream.getVideoTracks().length === 0;
+      cameraButton.hidden = !inCall || media === 'audio' || !localStream
+        || localStream.getVideoTracks().length === 0;
     }
     if (leaveButton) leaveButton.hidden = !inCall;
     if (joinButton) joinButton.hidden = inCall || !invited;
@@ -143,10 +158,11 @@ document.addEventListener('DOMContentLoaded', () => {
     return 'Camera and microphone could not be started. Try again.';
   }
 
-  async function getMedia() {
+  async function getMedia(wantVideo) {
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
       throw new Error('mediaDevices unavailable');
     }
+    if (!wantVideo) return navigator.mediaDevices.getUserMedia({ audio: true });
     try {
       return await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 } }, audio: true });
     } catch (error) {
@@ -618,8 +634,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function closePanel() {
-    teardown();
+    try {
+      teardown();
+    } catch (error) {
+      console.error('room call teardown failed', error);
+    }
     panel.hidden = true;
+    if (overlay) overlay.hidden = true;
     setStatus('');
     render();
   }
@@ -634,8 +655,9 @@ document.addEventListener('DOMContentLoaded', () => {
     render();
   }
 
-  async function start() {
+  async function start(requestedMedia) {
     if (joined) return;
+    if (requestedMedia === 'audio' || requestedMedia === 'video') media = requestedMedia;
     if (!live.isLive()) {
       showPanel();
       setStatus('The live connection is not ready. Wait until the chat shows "Live" and try again.', true);
@@ -650,7 +672,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showPanel();
     setStatus('Allow camera and microphone if the browser asks…');
     try {
-      localStream = await getMedia();
+      localStream = await getMedia(media === 'video');
     } catch (error) {
       setStatus(mediaErrorText(error), true);
       render();
@@ -672,7 +694,7 @@ document.addEventListener('DOMContentLoaded', () => {
     invited = false;
     render();
     setStatus('Joining the call…');
-    live.send({ type: 'room_call', action: 'join', conversation_id: conversationId });
+    live.send({ type: 'room_call', action: 'join', conversation_id: conversationId, media });
     startWatchdog();
   }
 
@@ -730,6 +752,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!data || data.type !== 'room_call') return;
     if (Number(data.conversation_id) !== conversationId) return;
 
+    if (data.action === 'ended') {
+      // The call finished before this member answered: take the card away
+      // instead of leaving a join offer for a call that is over.
+      if (joined) return;
+      invited = false;
+      autoJoinAttempted = true;
+      closePanel();
+      return;
+    }
     if (data.action === 'joined') {
       hostId = Number(data.host) || myId;
       // The people already in the call answer; this browser offers to each.
@@ -784,21 +815,48 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       invited = true;
+      if (data.media === 'audio') media = 'audio';
       showPanel();
       const names = Array.isArray(data.names) ? data.names.filter(Boolean) : [];
       const who = names.length ? String(names[0]) : 'A member';
       const count = Number(data.count) || names.length || 1;
-      setStatus(who + (count > 1 ? ' and ' + (count - 1) + ' more are' : ' is') + ' in the call.');
+      // A join that already started keeps its own message (the permission
+      // request, or the error that stopped it), so this answer does not hide it.
+      if (!(autoJoin && autoJoinAttempted)) {
+        setStatus(who + (count > 1 ? ' and ' + (count - 1) + ' more are' : ' is') + ' in the call.');
+      }
       render();
+      if (autoJoin && !autoJoinAttempted) {
+        autoJoinAttempted = true;
+        try {
+          const u = new URL(location.href);
+          u.searchParams.delete('joincall');
+          history.replaceState(null, '', u.pathname + u.search + u.hash);
+        } catch { /* ignore */ }
+        start();
+      }
       return;
     }
     if (data.action === 'invite') {
       // Somebody started a group call in this conversation.
       if (joined) return;
       invited = true;
+      if (data.media === 'audio') media = 'audio';
       showPanel();
-      setStatus((data.from_name || 'A member') + ' started a group video call.');
+      if (!(autoJoin && autoJoinAttempted)) {
+        setStatus((data.from_name || 'A member') + ' started a group '
+          + (media === 'audio' ? 'voice' : 'video') + ' call.');
+      }
       render();
+      if (autoJoin && !autoJoinAttempted) {
+        autoJoinAttempted = true;
+        try {
+          const u = new URL(location.href);
+          u.searchParams.delete('joincall');
+          history.replaceState(null, '', u.pathname + u.search + u.hash);
+        } catch { /* ignore */ }
+        start();
+      }
       return;
     }
     if (data.action === 'host') {
@@ -841,13 +899,39 @@ document.addEventListener('DOMContentLoaded', () => {
     live.send({ type: 'room_call', action: 'status', conversation_id: conversationId });
   }, 1200);
 
-  startButton.addEventListener('click', start);
+  // The chat page has a voice button and a video button; the room has one.
+  startButtons.forEach((button) => {
+    button.addEventListener('click', () => start(button.dataset.callMedia));
+  });
   if (muteButton) muteButton.addEventListener('click', toggleMute);
   if (cameraButton) cameraButton.addEventListener('click', toggleCamera);
   if (joinButton) joinButton.addEventListener('click', start);
-  if (leaveButton) leaveButton.addEventListener('click', closePanel());
+  if (leaveButton) leaveButton.addEventListener('click', (event) => {
+    event.preventDefault();
+    closePanel();
+  });
   if (closeButton) closeButton.addEventListener('click', closePanel);
+
+  // In the call card the title and every control sit in one bar, as they do in
+  // a one-to-one call, so Join call and Close move out of the title line. The
+  // room keeps its panel exactly as it was.
+  if (overlay) {
+    const bar = panel.querySelector('.room-call-bar');
+    if (bar) {
+      if (joinButton) bar.insertBefore(joinButton, bar.firstChild);
+      if (closeButton && joinButton) bar.insertBefore(closeButton, joinButton.nextSibling);
+      else if (closeButton) bar.insertBefore(closeButton, bar.firstChild);
+    }
+  }
+
   live.on(handle);
+
+  // The group call notice in assets/call-global.js joins through this panel,
+  // so a member on the chat page joins without a page load.
+  window.KoodbookRoomCall = {
+    join: (wanted) => start(wanted === 'audio' ? 'audio' : 'video'),
+    isJoined: () => joined,
+  };
 
   window.addEventListener('offline', () => {
     if (joined) endCall('You went offline, so the call ended.');

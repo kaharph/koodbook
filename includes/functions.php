@@ -3903,7 +3903,7 @@ function call_log_html(array $call, bool $mine): string
         . ($detail !== '' ? '<small>' . e($detail) . '</small>' : '')
         . '</span>'
         // A group call has no single person to call back.
-        . ($people > 0 ? '' : '<button class="call-log-back" type="button" data-call-back aria-label="Call back">'
+        . ($people > 0 ? '' : '<button class="call-log-back" type="button" data-call-back data-call-media="' . e(($call['media'] ?? 'video') === 'audio' ? 'audio' : 'video') . '" aria-label="Call back">'
             . icon($icon) . '<span>Call back</span></button>')
         . '</span>';
 }
@@ -5365,6 +5365,7 @@ function icon(string $name, string $class = ''): string {
         'flag' => '<path d="M5 21V4"/><path d="M5 4.5h13l-2.5 4 2.5 4H5"/>',
         'camera' => '<path d="M4 8h3l1.6-2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
         'paperclip' => '<path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l8.6-8.6a4 4 0 0 1 5.7 5.7l-8.6 8.6a2 2 0 0 1-2.8-2.8l8.5-8.5"/>',
+        'phone' => '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.6a2 2 0 0 1-.5 2.1L7.9 9.7a16 16 0 0 0 6.4 6.4l1.3-1.3a2 2 0 0 1 2.1-.5c.8.3 1.7.5 2.6.6a2 2 0 0 1 1.7 2z"/>',
         'mic' => '<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/><path d="M8.5 21.5h7"/>',
         'smile' => '<circle cx="12" cy="12" r="9"/><path d="M8.3 14.1a4.3 4.3 0 0 0 7.4 0"/><circle cx="9.2" cy="9.8" r=".5"/><circle cx="14.8" cy="9.8" r=".5"/>',
         'mic-off' => '<path d="M9 5.5V5a3 3 0 0 1 6 0v5M9 9.6V11a3 3 0 0 0 4.4 2.7"/><path d="M5 11a7 7 0 0 0 10.4 6.1M12 18v3.5M8.5 21.5h7"/><path d="m3 3 18 18"/>',
