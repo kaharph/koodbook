@@ -31,6 +31,8 @@ node_modules/
 # Local QA screenshots.
 call-test-*.png
 check-*.png
+phone-feed-*.png
+desktop-check-*.png
 
 # Local one-off DB helper scripts (they hold real connection strings).
 import_db.php

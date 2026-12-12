@@ -42,6 +42,7 @@ $mentionVersion = is_file($mentionFile) ? (string) filemtime($mentionFile) : '1'
 $editorFile = __DIR__ . '/../assets/image-editor.js';
 $editorVersion = is_file($editorFile) ? (string) filemtime($editorFile) : '1';
 ?>
+<?php require __DIR__ . '/mobile_nav.php'; ?>
 <script src="<?= e(url('assets/vendor/highlight.min.js')) ?>?v=<?= e($hljsVersion) ?>"></script>
 <script src="<?= e(url('assets/confirm.js')) ?>?v=<?= e(is_file(__DIR__ . '/../assets/confirm.js') ? (string) filemtime(__DIR__ . '/../assets/confirm.js') : '1') ?>"></script>
 <script src="<?= e(url('assets/image-editor.js')) ?>?v=<?= e($editorVersion) ?>"></script>
