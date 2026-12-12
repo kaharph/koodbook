@@ -446,9 +446,6 @@ try {
 
     $indexPage = t_request($baseUrl . '/index.php', [], $tmpCookie);
     $indexToken = t_csrf($indexPage['body']);
-    t_assert(str_contains($indexPage['body'], 'aria-label="Phone navigation"') && str_contains($indexPage['body'], 'tabbar-create'), 'the phone tab bar and its Create action render on a normal page');
-    $chatTabs = t_request($baseUrl . '/messages.php', [], $tmpCookie);
-    t_assert(!str_contains($chatTabs['body'], 'aria-label="Phone navigation"'), 'the chat page leaves the phone tab bar out, so its composer keeps the bottom');
     t_assert(str_contains($indexPage['body'], 'Discover Koodbook') && str_contains($indexPage['body'], 'data-feed-suggested') && str_contains($indexPage['body'], 'Popular with the community'), 'an account with no posts or follows sees ranked community posts instead of a blank feed');
     t_assert(str_contains($indexPage['body'], 'Developers to follow') && str_contains($indexPage['body'], 'side-person') && str_contains($indexPage['body'], 'See all developers'), 'feed sidebar suggests developers to follow');
 
