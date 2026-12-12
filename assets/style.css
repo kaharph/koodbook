@@ -1805,6 +1805,12 @@ a.profile-stat:focus-visible { outline: 2px solid var(--green-forest); outline-o
 /* Sits between the stats and the action buttons, so it needs breathing room on
    both sides rather than only above. */
 .profile-joined { margin: 2px 0 18px; font-size: 12px; color: var(--muted); }
+/* Visible contribution counts, taken from the reputation tooltip. */
+.profile-contrib { display: flex; justify-content: center; flex-wrap: wrap; gap: 16px; margin: -8px 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.profile-contrib strong { color: var(--charcoal); font-weight: 800; }
+/* The three tags the person writes about most. */
+.profile-topics { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.profile-topics-label { font-size: 12px; font-weight: 600; color: var(--muted); }
 .skill-pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 14px 0; }
 .skill-pill { background: var(--ivory); border: 1px solid var(--border); padding: 4px 12px; border-radius: var(--radius); font-size: 12px; font-weight: 600; color: var(--charcoal); }
 

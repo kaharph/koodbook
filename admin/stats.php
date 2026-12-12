@@ -9,6 +9,7 @@ $stats = [
     'active_users' => (int)$pdo->query("SELECT COUNT(*) FROM users WHERE status = 'active'")->fetchColumn(),
     'suspended_users' => (int)$pdo->query("SELECT COUNT(*) FROM users WHERE status = 'suspended'")->fetchColumn(),
     'admins' => (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn(),
+    'verified_users' => (int)$pdo->query('SELECT COUNT(*) FROM users WHERE email_verified_at IS NOT NULL')->fetchColumn(),
     'posts' => (int)$pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn(),
     'discussions' => (int)$pdo->query("SELECT COUNT(*) FROM posts WHERE post_type = 'discussion'")->fetchColumn(),
     'questions' => (int)$pdo->query("SELECT COUNT(*) FROM posts WHERE post_type = 'question'")->fetchColumn(),
@@ -34,6 +35,14 @@ $week = [
     'answers' => (int)$pdo->query('SELECT COUNT(*) FROM answers WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)')->fetchColumn(),
 ];
 
+// People who wrote something this week, counted once even with several posts.
+$week['writers'] = (int)$pdo->query("
+SELECT COUNT(*) FROM (
+    SELECT user_id FROM posts WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+    UNION SELECT user_id FROM comments WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+    UNION SELECT user_id FROM answers WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+) w")->fetchColumn();
+
 $topContributors = $pdo->query('
 SELECT u.id, u.name, u.profile_picture,
        (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id) AS post_count,
@@ -52,7 +61,8 @@ $recentUsers = $pdo->query('SELECT id, name, email, role, status, created_at FRO
 $recentPosts = $pdo->query('SELECT p.id, p.title, p.post_type, p.created_at, u.name AS author FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.created_at DESC LIMIT 5')->fetchAll();
 
 $statCards = [
-    ['label' => 'Total Users', 'value' => $stats['users'], 'color' => 'var(--green-forest)', 'sub' => $week['users'] . ' new this week', 'href' => 'admin/users.php'],
+    ['label' => 'Total Users', 'value' => $stats['users'], 'color' => 'var(--green-forest)', 'sub' => $week['users'] . ' new this week · ' . $stats['verified_users'] . ' verified', 'href' => 'admin/users.php'],
+    ['label' => 'Active Writers', 'value' => $week['writers'], 'color' => 'var(--green-forest)', 'sub' => 'wrote in the last 7 days', 'href' => 'admin/users.php'],
     ['label' => 'Active Users', 'value' => $stats['active_users'], 'color' => 'var(--green-forest)', 'sub' => $stats['suspended_users'] . ' suspended', 'href' => 'admin/users.php'],
     ['label' => 'Total Posts', 'value' => $stats['posts'], 'color' => 'var(--green-forest)', 'sub' => $week['posts'] . ' this week', 'href' => 'admin/posts.php'],
     ['label' => 'Questions', 'value' => $stats['questions'], 'color' => '#b7791f', 'sub' => $stats['unanswered'] . ' unanswered', 'href' => 'admin/posts.php?type=question'],

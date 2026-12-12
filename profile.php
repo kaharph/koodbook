@@ -19,6 +19,21 @@ $counts = $pdo->prepare('SELECT (SELECT COUNT(*) FROM posts p WHERE p.user_id=? 
 $counts->execute(array_merge([$id], $visibilityParams, [$id, $id]));
 $stats = $counts->fetch();
 $reputation = user_reputation($pdo, $id);
+// Contributions and topics follow the same rule as the post list: only what
+// this viewer may see is counted.
+$contribStmt = $pdo->prepare('SELECT
+    (SELECT COUNT(*) FROM answers a JOIN posts p ON p.id = a.question_post_id WHERE a.user_id = ? AND ' . $visibilitySql . ') AS answers_count,
+    (SELECT COUNT(*) FROM answers a JOIN posts p ON p.id = a.question_post_id WHERE a.user_id = ? AND p.accepted_answer_id = a.id AND ' . $visibilitySql . ') AS accepted_count,
+    (SELECT COUNT(*) FROM comments cm JOIN posts p ON p.id = cm.post_id WHERE cm.user_id = ? AND ' . $visibilitySql . ') AS comments_count');
+$contribStmt->execute(array_merge(
+    [$id], $visibilityParams,
+    [$id], $visibilityParams,
+    [$id], $visibilityParams
+));
+$contrib = $contribStmt->fetch() ?: ['answers_count' => 0, 'accepted_count' => 0, 'comments_count' => 0];
+$topTagsStmt = $pdo->prepare('SELECT t.name, t.slug, COUNT(*) AS uses FROM post_tags pt JOIN tags t ON t.id = pt.tag_id JOIN posts p ON p.id = pt.post_id WHERE p.user_id = ? AND ' . $visibilitySql . ' GROUP BY t.id, t.name, t.slug ORDER BY uses DESC, t.name ASC LIMIT 3');
+$topTagsStmt->execute(array_merge([$id], $visibilityParams));
+$topTags = $topTagsStmt->fetchAll();
 $tabs = ['all' => 'All', 'discussion' => 'Discussions', 'question' => 'Questions', 'snippet' => 'Snippets', 'project' => 'Projects', 'poll' => 'Polls', 'media' => 'Media'];
 // A repeated query param (?tab[]=…) arrives as an array; treat it as the default.
 $tab = is_string($_GET['tab'] ?? null) ? $_GET['tab'] : 'all';
@@ -92,9 +107,25 @@ require __DIR__ . '/includes/header.php';
             <span class="profile-stat"><strong><?= (int)$stats['posts_count'] ?></strong> posts</span>
             <a class="profile-stat" href="<?= e(url('followers.php?id=' . $id)) ?>"><strong><?= (int)$stats['followers_count'] ?></strong> followers</a>
             <a class="profile-stat" href="<?= e(url('followers.php?id=' . $id . '&view=following')) ?>"><strong><?= (int)$stats['following_count'] ?></strong> following</a>
-            <span class="profile-stat" title="<?= (int)$reputation['post_likes'] ?> post likes · <?= (int)$reputation['answer_votes'] ?> answer votes · <?= (int)$reputation['accepted_answers'] ?> accepted answers"><strong><?= (int)$reputation['score'] ?></strong> reputation</span>
+            <span class="profile-stat" title="<?= (int)$reputation['post_likes'] ?> post likes · <?= (int)$reputation['answer_votes'] ?> answer votes"><strong><?= (int)$reputation['score'] ?></strong> reputation</span>
         </div>
+        <?php
+        // Only counts above zero: a new account shows nothing extra.
+        $contribItems = [];
+        foreach (['answers_count' => 'answers', 'accepted_count' => 'accepted', 'comments_count' => 'comments'] as $key => $label) {
+            if ((int)$contrib[$key] > 0) $contribItems[] = '<span><strong>' . (int)$contrib[$key] . '</strong> ' . $label . '</span>';
+        }
+        ?>
+        <?php if ($contribItems): ?>
+            <div class="profile-contrib"><?= implode('', $contribItems) ?></div>
+        <?php endif; ?>
         <div class="profile-joined">Joined <?= date('M Y', strtotime($profile['created_at'])) ?> · <?= e(reputation_tier((int)$reputation['score'])) ?></div>
+        <?php if ($topTags): ?>
+            <div class="profile-topics">
+                <span class="profile-topics-label">Writes about</span>
+                <?php foreach ($topTags as $tag): ?><a class="tag-chip" href="<?= e(url('index.php?tag=' . urlencode($tag['slug']))) ?>">#<?= e($tag['name']) ?></a><?php endforeach; ?>
+            </div>
+        <?php endif; ?>
         <?php if ($viewer && (int)$viewer['id'] !== $id): ?>
         <div class="profile-actions">
             <form action="<?= e(url('follow.php')) ?>" method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="user_id" value="<?= $id ?>"><button class="button" type="submit"><?= $isFollowing ? 'Unfollow' : 'Follow' ?></button></form>

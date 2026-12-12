@@ -113,6 +113,13 @@ FROM comments cm LEFT JOIN posts p ON p.id = cm.post_id
 WHERE cm.user_id = ? ORDER BY cm.created_at DESC LIMIT 5');
 $commentsStmt->execute([$targetId]);
 $recentComments = $commentsStmt->fetchAll();
+// The list is a summary, so each comment becomes one short line. Line breaks
+// collapse to spaces, and the cut happens before e() so the ellipsis is safe.
+foreach ($recentComments as &$recentComment) {
+    $plain = trim((string)preg_replace('/\s+/u', ' ', (string)$recentComment['comment']));
+    $recentComment['snippet'] = mb_strimwidth($plain, 0, 160, '…');
+}
+unset($recentComment);
 
 $skillsStmt = $pdo->prepare('SELECT skill_name FROM user_skills WHERE user_id = ? ORDER BY skill_name');
 $skillsStmt->execute([$targetId]);
@@ -234,7 +241,7 @@ require __DIR__ . '/../includes/header.php';
         <?php else: ?>
             <?php foreach ($recentComments as $c): ?>
                 <div style="padding:10px 0;border-bottom:1px solid var(--border-light);">
-                    <p style="margin:0 0 4px;line-height:1.5;"><?= e(mb_substr($c['comment'], 0, 200)) ?><?= mb_strlen($c['comment']) > 200 ? '…' : '' ?></p>
+                    <p style="margin:0 0 4px;line-height:1.5;overflow-wrap:anywhere;"><?= e($c['snippet']) ?></p>
                     <div style="color:var(--muted);font-size:13px;">on <a class="more-link" href="<?= e(url('post.php?id=' . (int)$c['post_id'] . '#comment-' . (int)$c['id'])) ?>"><?= e($c['post_title'] ?: 'post #' . (int)$c['post_id']) ?></a> · <?= e(time_ago($c['created_at'])) ?></div>
                 </div>
             <?php endforeach; ?>
