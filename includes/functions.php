@@ -1393,12 +1393,17 @@ function hydrate_post_view(PDO $pdo, array $post, ?array $viewer): array {
  */
 function post_page_meta(array $post, string $pageFile, string $titleFallback, string $descriptionFallback): array {
     $description = trim(strip_tags(render_markdown((string)($post['content'] ?? ''))));
+    // Share cards get the first picture that still exists, never a dead link.
+    $ogImage = '';
+    foreach (merge_image_paths($post['image'] ?? null, $post['images'] ?? []) as $candidate) {
+        if (upload_is_present((string)$candidate)) { $ogImage = (string)$candidate; break; }
+    }
     return [
         'title' => trim((string)($post['title'] ?? '')) !== '' ? $post['title'] : $titleFallback,
         'description' => mb_strimwidth($description !== '' ? $description : $descriptionFallback, 0, 200, '…'),
         'canonical' => absolute_url($pageFile . '?id=' . (int)($post['id'] ?? 0)),
         'og_type' => 'article',
-        'og_image' => $post['images'][0] ?? ($post['image'] ?? ''),
+        'og_image' => $ogImage,
         'robots' => ($post['visibility'] ?? 'public') === 'public' ? 'index, follow' : 'noindex, nofollow',
     ];
 }
