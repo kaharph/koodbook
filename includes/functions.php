@@ -553,7 +553,7 @@ function default_avatar_url(): string
 function avatar_html(?string $path, string $name, string $class = 'avatar', string $attributes = ''): string
 {
     $extra = $attributes !== '' ? ' ' . $attributes : '';
-    if ($path) {
+    if ($path && upload_is_present($path)) {
         // Avatars are small: let the browser fetch a 160px variant instead of the
         // full upload, and defer off-screen ones. Profile headers use a larger slot.
         $sizes = str_contains($class, 'avatar-xl') ? '128px' : (str_contains($class, 'avatar-small') ? '40px' : '56px');
@@ -1033,7 +1033,19 @@ function image_srcset(string $relativePath, ?array $info = null): string {
 }
 
 /** Responsive <img> markup for a post upload. */
+/**
+ * True when an upload still exists: remote links count as present, local ones
+ * are checked on disk. A row can outlive its file when the uploads folder is
+ * not on persistent storage, and an empty tag beats a broken image.
+ */
+function upload_is_present(?string $path): bool {
+    if ($path === null || $path === '') return false;
+    if (preg_match('~^https?://~i', $path)) return true;
+    return is_file(upload_absolute_path($path));
+}
+
 function responsive_image_tag(string $path, string $alt, string $sizes = '(max-width: 768px) 100vw, 640px', bool $eager = false): string {
+    if (!upload_is_present($path)) return '';
     $absolute = upload_absolute_path($path);
     $info = is_file($absolute) ? @getimagesize($absolute) : false;
     $dimensions = $info ? ' width="' . (int)$info[0] . '" height="' . (int)$info[1] . '"' : '';
@@ -2648,6 +2660,8 @@ function image_upload_field(string $label = 'Images', int $max = 6): void {
  */
 function render_post_gallery(array $post, string $alt = 'Post image'): void {
     $images = merge_image_paths($post['image'] ?? null, $post['images'] ?? []);
+    // Drop rows whose file is gone, so the post shows text instead of a break.
+    $images = array_values(array_filter($images, 'upload_is_present'));
     if (!$images) return;
 
     $total = count($images);

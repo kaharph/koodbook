@@ -83,8 +83,9 @@ require __DIR__ . '/includes/header.php';
             <a class="button button-small" href="<?= e(url('profile_setup.php')) ?>">Set up profile</a>
         </div>
     <?php endif; ?>
-    <section class="card profile-card<?= !empty($profile['banner_picture']) ? ' has-banner' : '' ?>">
-        <?php if (!empty($profile['banner_picture'])): ?>
+    <section class="card profile-card<?= !empty($profile['banner_picture']) && upload_is_present($profile['banner_picture']) ? ' has-banner' : '' ?>">
+        <?php // A deleted upload must not leave an empty banner strip behind. ?>
+        <?php if (!empty($profile['banner_picture']) && upload_is_present($profile['banner_picture'])): ?>
             <div class="profile-banner"><?= responsive_image_tag($profile['banner_picture'], '', '(max-width: 900px) 100vw, 900px', true) ?></div>
         <?php endif; ?>
         <div class="profile-avatar"><?= avatar_html($profile['profile_picture'], $profile['name'], 'avatar avatar-xl') ?></div>

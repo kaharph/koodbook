@@ -410,10 +410,16 @@ try {
     $againVerify = t_request($baseUrl . '/verify_email.php?token=' . urlencode($againToken), [], $tmpCookie);
     t_assert($againVerify['status'] === 200 && str_contains($againVerify['body'], 'Email confirmed'), 'a filled-in profile is not sent back to the setup wizard');
 
-    // ----- Header image renders on the public profile --------------------
-    $pdo->prepare("UPDATE users SET banner_picture = 'uploads/regression-banner.jpg' WHERE id = ?")->execute([$tempUserId]);
+    // ----- Header image on the public profile ----------------------------
+    $bannerRelative = 'uploads/__regression_banner_' . bin2hex(random_bytes(4)) . '.jpg';
+    file_put_contents(upload_absolute_path($bannerRelative), 'banner-fixture');
+    t_assert(upload_is_present($bannerRelative) && str_contains(responsive_image_tag($bannerRelative, 'Header'), $bannerRelative), 'a header image that exists on disk renders');
+    @unlink(upload_absolute_path($bannerRelative));
+    t_assert(!upload_is_present($bannerRelative) && responsive_image_tag($bannerRelative, 'Header') === '', 'a lost upload renders nothing');
+    t_assert(upload_is_present('https://media.giphy.com/x.gif') && avatar_html('uploads/__regression_gone.jpg', 'A') !== '' && str_contains(avatar_html('uploads/__regression_gone.jpg', 'A'), 'default-avatar.svg'), 'a remote link still counts as present and a lost avatar falls back to the default picture');
+    $pdo->prepare('UPDATE users SET banner_picture = ? WHERE id = ?')->execute([$bannerRelative, $tempUserId]);
     $bannerProfile = t_request($baseUrl . '/profile.php?id=' . $tempUserId);
-    t_assert(str_contains($bannerProfile['body'], 'profile-banner') && str_contains($bannerProfile['body'], 'regression-banner.jpg'), 'profile page shows the header image');
+    t_assert(!str_contains($bannerProfile['body'], 'profile-banner') && !str_contains($bannerProfile['body'], '__regression_banner'), 'a missing header file leaves no empty banner behind');
     t_assert(str_contains($bannerProfile['body'], 'id="posts"') && str_contains($bannerProfile['body'], '#posts'), 'profile tabs link to the feed instead of the top of the page');
 
     // ----- The editor saves through the shared profile helper -------------
@@ -433,7 +439,7 @@ try {
     $editorRow->execute([$tempUserId]);
     $editorRow = $editorRow->fetch();
     t_assert(($editorRow['headline'] ?? '') === 'Edited headline' && ($editorRow['location'] ?? '') === 'Porto, PT', 'profile editor stores the text fields');
-    t_assert(($editorRow['banner_picture'] ?? '') === 'uploads/regression-banner.jpg', 'a text-only edit keeps the header image');
+    t_assert(($editorRow['banner_picture'] ?? '') === $bannerRelative, 'a text-only edit keeps the header image');
     $editorSkills = $pdo->prepare('SELECT skill_name FROM user_skills WHERE user_id = ? ORDER BY skill_name');
     $editorSkills->execute([$tempUserId]);
     t_assert($editorSkills->fetchAll(PDO::FETCH_COLUMN) === ['PHP', 'Testing'], 'profile editor rewrites the skill list');
