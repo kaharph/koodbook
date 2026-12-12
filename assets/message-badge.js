@@ -98,10 +98,49 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // A short falling two-note blip for a new chat message. It sits lower than
+  // the notification chime (880 then 1318 Hz), so the two are easy to tell
+  // apart. Made in the browser with the Web Audio API, so no sound file ships.
+  // A browser starts audio only after the person used the page once; until
+  // then the tone stays silent and the badge still updates.
+  let audioCtx = null;
+  let lastTone = 0;
+  function messageTone() {
+    const now = Date.now();
+    if (now - lastTone < 1200) return; // one tone per arrival burst
+    lastTone = now;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return;
+    if (!audioCtx) {
+      try {
+        audioCtx = new Ctor();
+      } catch {
+        return;
+      }
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => { /* next click */ });
+    const at = audioCtx.currentTime;
+    [[659.25, 0], [440, 0.09]].forEach(([freq, delay]) => {
+      const start = at + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.06, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(start);
+      osc.stop(start + 0.16);
+    });
+  }
+
   function setCount(next) {
     next = Math.max(0, Number(next) || 0);
     const grew = next > count;
     count = next;
+    if (grew) messageTone();
     paint(grew);
   }
 

@@ -15,6 +15,10 @@ $questionId = (int)$answer['question_post_id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $body = trim((string)($_POST['body'] ?? ''));
+    if (has_styled_text($body)) {
+        flash(STYLED_TEXT_MESSAGE, 'error');
+        redirect('edit_answer.php?id=' . $id);
+    }
     if ($body === '' || mb_strlen($body) > 20000) {
         flash('Answer content required (max 20,000 chars).', 'error');
         redirect('edit_answer.php?id=' . $id);

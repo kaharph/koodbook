@@ -13,6 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $title = trim((string)($_POST['title'] ?? ''));
     $selected = array_values(array_unique(array_map('intval', (array)($_POST['member_ids'] ?? []))));
     try {
+        if (has_styled_text($title)) throw new InvalidArgumentException(STYLED_TEXT_MESSAGE);
         $conversationId = create_group_conversation($pdo, $userId, $title, $selected);
         flash('Group created.');
         redirect('messages.php?group=' . $conversationId);

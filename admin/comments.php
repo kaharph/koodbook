@@ -67,17 +67,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int)($_POST['id'] ?? 0);
     $action = $_POST['action'] ?? '';
     $kindPost = ($_POST['kind'] ?? 'comments') === 'answers' ? 'answers' : 'comments';
-    if ($action === 'delete' && $id > 0) {
-        if ($kindPost === 'answers') {
-            admin_remove_answer($pdo, $id, (int)$user['id'], trim((string)($_POST['reason'] ?? '')));
-            flash('Answer #' . $id . ' removed.');
-        } else {
-            admin_remove_comment($pdo, $id, (int)$user['id'], trim((string)($_POST['reason'] ?? '')));
-            flash('Comment #' . $id . ' and its replies removed.');
+    // The noun comes from the validated kind, so the table name is safe.
+    $noun = $kindPost === 'answers' ? 'answer' : 'comment';
+    if (in_array($action, ['delete', 'pin', 'unpin'], true) && $id > 0) {
+        $exists = $pdo->prepare("SELECT 1 FROM {$noun}s WHERE id = ?");
+        $exists->execute([$id]);
+        if (!$exists->fetchColumn()) {
+            flash('That ' . $noun . ' no longer exists.', 'error');
+        } elseif ($action === 'delete') {
+            if ($kindPost === 'answers') {
+                admin_remove_answer($pdo, $id, (int)$user['id'], trim((string)($_POST['reason'] ?? '')));
+                flash('Answer #' . $id . ' removed.');
+            } else {
+                admin_remove_comment($pdo, $id, (int)$user['id'], trim((string)($_POST['reason'] ?? '')));
+                flash('Comment #' . $id . ' and its replies removed.');
+            }
+        } elseif ($kindPost === 'comments') {
+            $pdo->prepare('UPDATE comments SET is_pinned = ? WHERE id = ?')->execute([$action === 'pin' ? 1 : 0, $id]);
+            flash($action === 'pin' ? 'Comment #' . $id . ' pinned.' : 'Comment #' . $id . ' unpinned.');
         }
-    } elseif ($kindPost === 'comments' && in_array($action, ['pin', 'unpin'], true) && $id > 0) {
-        $pdo->prepare('UPDATE comments SET is_pinned = ? WHERE id = ?')->execute([$action === 'pin' ? 1 : 0, $id]);
-        flash($action === 'pin' ? 'Comment #' . $id . ' pinned.' : 'Comment #' . $id . ' unpinned.');
     }
     $query = array_filter(['kind' => $kindPost, 'q' => $q, 'page' => $page > 1 ? $page : null], static fn($v) => $v !== null && $v !== '');
     redirect('admin/comments.php' . ($query ? '?' . http_build_query($query) : ''));

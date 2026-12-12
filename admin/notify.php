@@ -11,6 +11,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $message = trim((string)($_POST['message'] ?? ''));
     $everyone = ($_POST['audience'] ?? '') === 'all';
     $recipientId = (int)($_POST['user_id'] ?? 0);
+    if (has_styled_text($message)) {
+        flash(STYLED_TEXT_MESSAGE, 'error');
+        redirect('admin/notify.php');
+    }
     if ($message === '' || mb_strlen($message) > 500) {
         flash('Write a notification of 1 to 500 characters.', 'error');
         redirect('admin/notify.php');

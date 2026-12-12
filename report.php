@@ -108,6 +108,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'You cannot report your own content.';
     } elseif (!in_array($reason, $reasons, true)) {
         $error = 'Choose a reason for the report.';
+    } elseif (has_styled_text($details)) {
+        $error = STYLED_TEXT_MESSAGE;
     } elseif (mb_strlen($details) > 1000) {
         $error = 'Keep the details under 1000 characters.';
     } else {

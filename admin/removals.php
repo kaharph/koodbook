@@ -21,6 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ? 'Removal #' . $removalId . ' was restored.'
                 : 'That removal could not be restored. The original content may already exist, or it was already restored.', $restored ? 'success' : 'error');
         } catch (Throwable $e) {
+            error_log('Restoring removal #' . $removalId . ' failed: ' . $e->getMessage());
             flash('That removal could not be restored. Check the server log for details.', 'error');
         }
     }

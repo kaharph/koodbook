@@ -26,6 +26,39 @@ function is_safe_display_name(string $name): bool {
         && ! preg_match('/[\x{1D400}-\x{1D7FF}\x{FF00}-\x{FFEF}\x{2460}-\x{24FF}\x{1F100}-\x{1F1FF}]/u', $name);
 }
 
+/**
+ * Characters from the Unicode blocks people paste to fake a font: mathematical
+ * bold/italic/script letters, circled letters and blackboard-bold letters.
+ * They break search, names and @mentions, so forms refuse them.
+ */
+function styled_text_char_pattern(): string
+{
+    return '/[\x{1D400}-\x{1D7FF}\x{24B6}-\x{24E9}\x{2102}\x{210A}-\x{2113}\x{2115}\x{2119}-\x{211D}\x{2124}\x{2128}\x{212C}-\x{2134}]/u';
+}
+
+/** True when text uses one of those styled alphabets. */
+function has_styled_text(string $text): bool
+{
+    return $text !== '' && preg_match(styled_text_char_pattern(), $text) === 1;
+}
+
+/** The message every form shows when a field uses a styled font. */
+const STYLED_TEXT_MESSAGE = 'Use normal letters and numbers. Text in a styled font is not allowed.';
+
+/**
+ * The first named field that uses a styled font, or null when all are plain.
+ * Each value may be one string or a list of strings.
+ */
+function styled_text_field(array $fields): ?string
+{
+    foreach ($fields as $name => $value) {
+        foreach (is_array($value) ? $value : [$value] as $item) {
+            if (is_string($item) && has_styled_text($item)) return (string)$name;
+        }
+    }
+    return null;
+}
+
 /** Escape text and wrap search terms in <mark> without exposing raw HTML. */
 /**
  * Build a MySQL BOOLEAN MODE expression from a user search string.
@@ -558,6 +591,13 @@ function save_profile_fields(PDO $pdo, array $user, array $input, ?array $only =
         'website_url' => validate_url($input['website_url'] ?? ''),
     ];
 
+    // Normal letters only: a styled font in a name, headline or bio breaks
+    // search and @mentions, so the form is refused before the update runs.
+    $guard = [];
+    foreach (array_intersect(['name', 'bio', 'headline', 'location'], $fields) as $field) $guard[$field] = $text[$field];
+    if ($saveSkills) $guard['skills'] = (string)($input['skills'] ?? '');
+    if (styled_text_field($guard) !== null) throw new RuntimeException(STYLED_TEXT_MESSAGE);
+
     $isSaving = static fn(string $field): bool => in_array($field, $fields, true);
     $tooLong = static fn(string $field, int $max): bool => $isSaving($field) && mb_strlen($text[$field]) > $max;
     if (($isSaving('name') && $text['name'] === '')
@@ -1007,7 +1047,7 @@ function responsive_image_tag(string $path, string $alt, string $sizes = '(max-w
 }
 
 /** Selected files for a field, as a list (supports images[] and a single image). */
-function uploaded_files(string $field): array {
+function uploaded_files_keyed(string $field): array {
     $raw = $_FILES[$field] ?? null;
     if (!$raw) return [];
     if (!is_array($raw['name'] ?? null)) {
@@ -1016,7 +1056,7 @@ function uploaded_files(string $field): array {
     $files = [];
     foreach ($raw['name'] as $i => $name) {
         if (is_array($name) || ($raw['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
-        $files[] = [
+        $files[$i] = [
             'name' => $name,
             'type' => $raw['type'][$i] ?? '',
             'tmp_name' => $raw['tmp_name'][$i] ?? '',
@@ -1025,6 +1065,11 @@ function uploaded_files(string $field): array {
         ];
     }
     return $files;
+}
+
+/** Selected files for a field, as a list, in the order they were picked. */
+function uploaded_files(string $field): array {
+    return array_values(uploaded_files_keyed($field));
 }
 
 /** Upload a single image field; returns its path or null. */
@@ -1389,8 +1434,13 @@ function create_welcome_notification(PDO $pdo, int $userId): void
 function send_admin_notice(PDO $pdo, int $actorId, string $message, ?int $recipientId = null): int
 {
     $message = trim($message);
-    if ($message === '' || mb_strlen($message) > 500) return 0;
+    if ($message === '' || mb_strlen($message) > 500 || has_styled_text($message)) return 0;
     if ($recipientId !== null && $recipientId > 0) {
+        // A hand-made request can name any id; only an active account may get
+        // the notice, so a bad id cannot fail on the foreign key.
+        $check = $pdo->prepare("SELECT 1 FROM users WHERE id = ? AND status = 'active'");
+        $check->execute([$recipientId]);
+        if (!$check->fetchColumn()) return 0;
         $recipients = [$recipientId];
     } else {
         $recipients = array_map('intval', $pdo->query("SELECT id FROM users WHERE status = 'active'")->fetchAll(PDO::FETCH_COLUMN));
@@ -2808,6 +2858,37 @@ function code_language_class(?string $language): string {
 
 /* ---------- Polls ---------- */
 
+/**
+ * Check every image picked for a poll option before any file is stored, and
+ * return each option's file extension by its posted index. An image needs the
+ * option text beside it, and a poll carries at most six, so a refused upload
+ * leaves nothing behind and no option can hide a picture on its own.
+ *
+ * @return array<int,string>
+ */
+function validate_poll_option_images(array $texts, array $files): array
+{
+    if (count($files) > 6) throw new RuntimeException('A poll can carry up to 6 option images.');
+    $extensions = [];
+    foreach ($files as $index => $file) {
+        if (trim((string)($texts[$index] ?? '')) === '') {
+            throw new RuntimeException('An option image needs option text beside it.');
+        }
+        $extensions[$index] = image_upload_extension($file);
+    }
+    return $extensions;
+}
+
+/** Store the poll option images that validate_poll_option_images() accepted. */
+function store_poll_option_images(array $files, array $extensions, string $folder = 'uploads'): array
+{
+    $paths = [];
+    foreach ($extensions as $index => $extension) {
+        $paths[$index] = store_uploaded_image($files[$index], $folder, $extension);
+    }
+    return $paths;
+}
+
 /** Where a poll's vote form sends the reader back to. */
 function poll_return_path(int $postId, bool $changing = false): string {
     return 'post.php?id=' . $postId . ($changing ? '&change_poll=1' : '');
@@ -2822,7 +2903,7 @@ function poll_closed(?string $endsAt): bool {
 
 /** One poll's options with their counts, the total and the viewer's choice. */
 function poll_state(PDO $pdo, int $postId, ?array $viewer): array {
-    $stmt = $pdo->prepare('SELECT o.id, o.option_text, o.position,
+    $stmt = $pdo->prepare('SELECT o.id, o.option_text, o.image_path, o.position,
             (SELECT COUNT(*) FROM poll_votes v WHERE v.option_id = o.id) AS vote_count
         FROM poll_options o WHERE o.post_id = ? ORDER BY o.position ASC, o.id ASC');
     $stmt->execute([$postId]);
@@ -2843,7 +2924,7 @@ function poll_state(PDO $pdo, int $postId, ?array $viewer): array {
  * voting, or once the poll has closed, the counts and bars replace them, with
  * a way back to the options while the poll is still open.
  */
-function render_poll_html(array $post, ?array $viewer, bool $changing = false): void {
+function render_poll_html(array $post, ?array $viewer, bool $changing = false, ?string $returnTo = null): void {
     global $pdo;
     if (!($pdo instanceof PDO)) return;
     $postId = (int)$post['id'];
@@ -2853,6 +2934,8 @@ function render_poll_html(array $post, ?array $viewer, bool $changing = false): 
     $voted = $state['mine'] > 0;
     $showOptions = !$closed && $viewer && (!$voted || $changing);
     $endsAt = !empty($post['poll_ends_at']) ? strtotime((string)$post['poll_ends_at']) : false;
+    // Stay where the reader voted instead of always jumping to the post page.
+    $returnPath = $returnTo !== null ? $returnTo : poll_return_path($postId);
     ?>
     <div class="poll" id="poll-<?= $postId ?>">
         <div class="poll-head">
@@ -2863,9 +2946,10 @@ function render_poll_html(array $post, ?array $viewer, bool $changing = false): 
             <form class="poll-options" action="<?= e(url('poll_vote.php')) ?>" method="post">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="post_id" value="<?= $postId ?>">
-                <input type="hidden" name="return_to" value="<?= e(poll_return_path($postId)) ?>">
+                <input type="hidden" name="return_to" value="<?= e($returnPath) ?>">
                 <?php foreach ($state['options'] as $option): ?>
                     <button class="poll-option<?= (int)$option['id'] === $state['mine'] ? ' is-mine' : '' ?>" type="submit" name="option_id" value="<?= (int)$option['id'] ?>">
+                        <?php if (!empty($option['image_path'])): ?><img class="poll-option-image" src="<?= e(url($option['image_path'])) ?>" alt="" loading="lazy" decoding="async"><?php endif; ?>
                         <span class="poll-option-text"><?= e($option['option_text']) ?></span>
                         <?php if ((int)$option['id'] === $state['mine']): ?><span class="poll-option-tag">Your vote</span><?php endif; ?>
                     </button>
@@ -2881,6 +2965,7 @@ function render_poll_html(array $post, ?array $viewer, bool $changing = false): 
                     <li class="poll-result<?= (int)$option['id'] === $state['mine'] ? ' is-mine' : '' ?>">
                         <span class="poll-result-bar" style="width: <?= $share ?>%"></span>
                         <span class="poll-result-line">
+                            <?php if (!empty($option['image_path'])): ?><img class="poll-option-image" src="<?= e(url($option['image_path'])) ?>" alt="" loading="lazy" decoding="async"><?php endif; ?>
                             <span class="poll-result-text"><?= e($option['option_text']) ?><?php if ((int)$option['id'] === $state['mine']): ?> <span class="poll-result-tag">✓ Your vote</span><?php endif; ?></span>
                             <span class="poll-result-count"><?= $count ?> · <?= $share ?>%</span>
                         </span>
@@ -2946,7 +3031,7 @@ function render_post_card(array $post, ?array $viewer, array $opts = []): void {
         <?php endif; ?>
         <div class="post-content"><?= render_markdown_excerpt($post['content'], $excerptLimit) ?></div>
         <?php if ($excerptTruncated): ?><a class="more-link" href="<?= e(url('post.php?id=' . (int)$post['id'])) ?>">Read more</a><?php endif; ?>
-        <?php if ($type === 'poll'): ?><?php render_poll_html($post, $viewer); ?><?php endif; ?>
+        <?php if ($type === 'poll'): ?><?php render_poll_html($post, $viewer, false, $opts['return_to'] ?? null); ?><?php endif; ?>
         <?php if ($type === 'snippet' && !empty($post['code_content'])): ?>
             <div class="code-block" data-code>
                 <div class="code-block-head"><span><?= e($post['programming_language'] ?: 'Code') ?></span><button type="button" class="copy-btn" data-copy>Copy</button></div>
@@ -4217,6 +4302,11 @@ function validate_message_body(string $body, bool $hasAttachment = false): strin
     if (mb_strlen($body) > 2000 || ($body === '' && !$hasAttachment)) {
         throw new InvalidArgumentException('Messages must be between 1 and 2000 characters.');
     }
+    // Styled Unicode letters are refused here too: this one gate covers direct
+    // messages, group and room chat, and the WebSocket server.
+    if (has_styled_text($body)) {
+        throw new InvalidArgumentException(STYLED_TEXT_MESSAGE);
+    }
     // Call entries are written by record_call_log(); typing the prefix would
     // let anyone fake a call history.
     if (str_starts_with($body, CALL_LOG_PREFIX)) {
@@ -5239,7 +5329,7 @@ function moderation_case_set_assignee(PDO $pdo, int $caseId, ?int $assigneeId, i
 /** Add an internal note to a case. */
 function moderation_case_add_note(PDO $pdo, int $caseId, int $authorId, string $body): bool {
     $body = trim($body);
-    if ($body === '' || mb_strlen($body) > 2000) return false;
+    if ($body === '' || mb_strlen($body) > 2000 || has_styled_text($body)) return false;
 
     $exists = $pdo->prepare('SELECT 1 FROM moderation_cases WHERE id = ?');
     $exists->execute([$caseId]);

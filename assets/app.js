@@ -222,6 +222,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     if (!menuOpen) return;
     if (event.target.closest('[data-card-menu]')) return;
+    // The confirm dialog opens while the card menu is still up; a click on
+    // its buttons must work on the first press, not only close the menu.
+    if (event.target.closest('.confirm-backdrop')) return;
     if (!event.target.closest('a, button, [role="button"]')) return;
     event.preventDefault();
     event.stopPropagation();
@@ -424,6 +427,52 @@ document.addEventListener('DOMContentLoaded', () => {
     const MAX_OPTIONS = 6;
     const MIN_OPTIONS = 2;
 
+    // One optional image per option. The file input stays in its row, so the
+    // posted option text and its file keep the same index.
+    const resetImage = (row) => {
+      if (!row) return;
+      const file = row.querySelector('[data-poll-image]');
+      const preview = row.querySelector('[data-poll-image-preview]');
+      const clear = row.querySelector('[data-poll-image-clear]');
+      if (file) file.value = '';
+      if (preview) {
+        if (preview.dataset.objectUrl) {
+          URL.revokeObjectURL(preview.dataset.objectUrl);
+          delete preview.dataset.objectUrl;
+        }
+        preview.removeAttribute('src');
+        preview.hidden = true;
+      }
+      if (clear) clear.hidden = true;
+    };
+
+    list.addEventListener('change', (event) => {
+      if (!(event.target instanceof Element)) return;
+      const input = event.target.closest('[data-poll-image]');
+      if (!input) return;
+      const row = input.closest('.poll-option-input');
+      const preview = row ? row.querySelector('[data-poll-image-preview]') : null;
+      const clear = row ? row.querySelector('[data-poll-image-clear]') : null;
+      const file = input.files && input.files[0] ? input.files[0] : null;
+      // The server checks the type and size again; this is only a quick guard.
+      if (!file || !file.type.startsWith('image/')) { resetImage(row); return; }
+      if (preview) {
+        if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+        const objectUrl = URL.createObjectURL(file);
+        preview.dataset.objectUrl = objectUrl;
+        preview.src = objectUrl;
+        preview.hidden = false;
+      }
+      if (clear) clear.hidden = false;
+    });
+
+    list.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element)) return;
+      const clear = event.target.closest('[data-poll-image-clear]');
+      if (!clear) return;
+      resetImage(clear.closest('.poll-option-input'));
+    });
+
     const refresh = () => {
       const rows = Array.from(list.querySelectorAll('.poll-option-input'));
       rows.forEach((row, index) => {
@@ -443,6 +492,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const row = list.lastElementChild ? list.lastElementChild.cloneNode(true) : null;
       if (!row) return;
       row.querySelectorAll('input').forEach((input) => { input.value = ''; });
+      resetImage(row);
       list.appendChild(row);
       refresh();
       const first = row.querySelector('input');
@@ -474,7 +524,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const contentField = composer.querySelector('[name="content"]');
 
     const applyComposerType = () => {
-      const type = composerType.value;
+      let type = composerType.value;
+      // Poll is a toggle, not a post type choice: it is only on while its
+      // panel is open. A restored draft can carry post_type=poll with the
+      // panel closed, which painted poll placeholders on a normal post.
+      const pollPanelEl = composer.querySelector('[data-poll-panel]');
+      if (pollPanelEl && pollPanelEl.hidden && type === 'poll') {
+        type = 'discussion';
+        composerType.value = 'discussion';
+        const typeMenu = composer.querySelector('.composer-type');
+        if (typeMenu) {
+          typeMenu.dataset.active = 'discussion';
+          const typeToggle = typeMenu.querySelector('[data-menu-toggle]');
+          if (typeToggle) {
+            typeToggle.setAttribute('aria-label', 'Post type: Discussion');
+            typeToggle.title = 'Post type: Discussion';
+          }
+        }
+      }
       groups.forEach((group) => {
         const active = group.dataset.forType === type;
         group.hidden = !active;
@@ -487,7 +554,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // Discussion posts don't use a title; poll posts do (the question).
         const needsTitle = type !== 'discussion';
         titleField.required = type === 'question' || type === 'snippet' || type === 'project' || type === 'poll';
-        titleField.placeholder = needsTitle ? 'Post title' : 'Post title (optional)';
+        // A poll's title is its question, so the field asks for one.
+        titleField.placeholder = type === 'poll'
+          ? 'Ask a poll question'
+          : (needsTitle ? 'Post title' : 'Post title (optional)');
+        titleField.setAttribute('aria-label', type === 'poll' ? 'Poll question' : 'Post title');
         if (titleFieldWrap) titleFieldWrap.hidden = !needsTitle;
       }
       // A snippet's description is optional; the code and language carry it.
@@ -551,7 +622,7 @@ document.addEventListener('DOMContentLoaded', () => {
         valid = false;
       }
       // Poll options
-      if (type === 'poll') {
+      if (pollOn()) {
         const opts = Array.from(composer.querySelectorAll('[name="poll_option[]"]'))
           .map((o) => o.value.trim()).filter((o) => o !== '');
         if (opts.length < 2 || opts.length > 6) {
@@ -559,6 +630,18 @@ document.addEventListener('DOMContentLoaded', () => {
           valid = false;
         }
         opts.forEach((o) => { if (o.length > 120) { showComposerError('content', 'Poll options can be at most 120 characters.'); valid = false; } });
+        composer.querySelectorAll('.poll-option-input').forEach((row) => {
+          const fileInput = row.querySelector('[data-poll-image]');
+          const textInput = row.querySelector('[name="poll_option[]"]');
+          if (!fileInput || !fileInput.files || !fileInput.files.length) return;
+          if (textInput && textInput.value.trim() === '') {
+            showComposerError('content', 'Each poll image needs option text beside it.');
+            valid = false;
+          } else if (fileInput.files[0].size > 5 * 1024 * 1024) {
+            showComposerError('content', 'Each poll option image must be 5MB or smaller.');
+            valid = false;
+          }
+        });
         if (new Set(opts).size !== opts.length) {
           showComposerError('content', 'Poll options have to be different from each other.');
           valid = false;
@@ -587,15 +670,73 @@ document.addEventListener('DOMContentLoaded', () => {
       if (field) field.addEventListener('input', () => showComposerError(name, ''));
     });
 
-    // Dedicated poll button (Twitter-style): one click switches the composer
-    // into poll mode, revealing the poll fields.
+    // The poll button adds a poll, as on X, instead of sitting in the post type
+    // menu. While a poll is open the other tools are off: a poll post has no
+    // images, GIF or emoji, and its options are the whole post.
     const pollToggle = composer.querySelector('[data-poll-toggle]');
-    if (pollToggle) {
-      pollToggle.addEventListener('click', () => {
-        composerType.value = 'poll';
-        composerType.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+    const pollPanel = composer.querySelector('[data-poll-panel]');
+    const pollClose = composer.querySelector('[data-poll-close]');
+    const pollExtraWraps = [
+      composer.querySelector('.composer-type'),
+      composer.querySelector('.composer-category'),
+      composer.querySelector('.emoji-picker-wrap'),
+      composer.querySelector('.gif-picker-wrap'),
+      composer.querySelector('.composer-toolbar .upload-field'),
+    ].filter(Boolean);
+    let typeBeforePoll = 'discussion';
+
+    function pollOn() {
+      return !!pollPanel && !pollPanel.hidden;
     }
+
+    function setPoll(on) {
+      if (!pollPanel || on === pollOn()) return;
+      if (on) {
+        typeBeforePoll = composerType.value === 'poll' ? 'discussion' : composerType.value;
+        composerType.value = 'poll';
+        // An open menu or picker would sit over the poll fields.
+        composer.querySelectorAll('[data-emoji-picker], [data-gif-picker], [data-menu-panel]').forEach((panel) => {
+          panel.hidden = true;
+        });
+        composer.querySelectorAll('[aria-expanded="true"]').forEach((button) => {
+          button.setAttribute('aria-expanded', 'false');
+        });
+      } else {
+        composerType.value = typeBeforePoll || 'discussion';
+        composer.querySelectorAll('[name="poll_option[]"], [name="poll_option_image[]"], [name="poll_ends_at"]').forEach((field) => {
+          field.value = '';
+        });
+        composer.querySelectorAll('[data-poll-image-preview]').forEach((preview) => {
+          if (preview.dataset.objectUrl) {
+            URL.revokeObjectURL(preview.dataset.objectUrl);
+            delete preview.dataset.objectUrl;
+          }
+          preview.removeAttribute('src');
+          preview.hidden = true;
+        });
+        composer.querySelectorAll('[data-poll-image-clear]').forEach((clear) => { clear.hidden = true; });
+      }
+      pollPanel.hidden = !on;
+      if (pollToggle) {
+        pollToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+        pollToggle.title = on ? 'Remove poll' : 'Add a poll';
+        pollToggle.setAttribute('aria-label', pollToggle.title);
+      }
+      pollExtraWraps.forEach((wrap) => {
+        wrap.classList.toggle('is-off', on);
+        wrap.querySelectorAll('button, input:not([type="hidden"]), textarea').forEach((control) => {
+          control.disabled = on;
+        });
+      });
+      applyComposerType();
+      if (on) {
+        const first = pollPanel.querySelector('[name="poll_option[]"]');
+        if (first) first.focus();
+      }
+    }
+
+    if (pollToggle) pollToggle.addEventListener('click', () => setPoll(!pollOn()));
+    if (pollClose) pollClose.addEventListener('click', () => setPoll(false));
 
     // maxlength silently clips typing and pastes, so show how much room each
     // composer field has left. The limits come from the fields' own attributes.
@@ -1728,6 +1869,47 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!link || !badge || !endpoint || !window.fetch) return;
   var baseLabel = link.getAttribute('data-notification-label') || 'Notifications';
 
+  // A soft two-note chime for a new notification. It is made in the browser
+  // with the Web Audio API, so the site ships no sound file, like the call
+  // tones. A browser starts audio only after the person used the page once;
+  // until then the chime stays silent and the badge still updates.
+  var audioCtx = null;
+  var lastChime = 0;
+  function chime() {
+    var now = Date.now();
+    if (now - lastChime < 1500) return; // one chime per arrival burst
+    lastChime = now;
+    var Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return;
+    if (!audioCtx) {
+      try {
+        audioCtx = new Ctor();
+      } catch {
+        return;
+      }
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(function () { /* next click */ });
+    var at = audioCtx.currentTime;
+    [[880, 0], [1318.5, 0.1]].forEach(function (note) {
+      var start = at + note[1];
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(note[0], start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.07, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(start);
+      osc.stop(start + 0.18);
+    });
+  }
+
+  // The tone plays only when the count rises while the page is open, so
+  // opening a page with old unread items stays quiet.
+  var seenCount = null;
+
   function paint(count) {
     count = Math.max(0, parseInt(count, 10) || 0);
     badge.textContent = count > 9 ? '9+' : String(count);
@@ -1735,17 +1917,26 @@ document.addEventListener('DOMContentLoaded', () => {
     link.setAttribute('aria-label', count ? baseLabel + ' (' + count + ' unread)' : baseLabel);
   }
 
+  // One count request at a time: focus and visibility can fire together, and
+  // two overlapping answers would chime twice for one arrival.
+  var busy = false;
   function refresh() {
-    if (document.visibilityState === 'hidden') return;
+    if (busy || document.visibilityState === 'hidden') return;
+    busy = true;
     fetch(endpoint, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
       .then(function (response) {
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.json();
       })
       .then(function (data) {
-        if (data && data.ok) paint(data.count);
+        if (!data || !data.ok) return;
+        var count = Math.max(0, parseInt(data.count, 10) || 0);
+        if (seenCount !== null && count > seenCount) chime();
+        seenCount = count;
+        paint(count);
+        busy = false;
       })
-      .catch(function () { /* keep the last known count */ });
+      .catch(function () { busy = false; /* keep the last known count */ });
   }
 
   refresh();
@@ -1798,6 +1989,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (saved && saved.values && !hasContent) {
       fields.forEach(function (field) {
         if (!(field.name in saved.values)) return;
+        // Poll is a toggle, not a saved type: a poll draft reopens as a normal
+        // post instead of replaying post_type=poll with the panel shut, which
+        // painted poll placeholders on an empty composer.
+        if (field.name === 'post_type' && saved.values[field.name] === 'poll') return;
         if (field.type === 'checkbox') field.checked = saved.values[field.name] === '1';
         else field.value = saved.values[field.name];
       });

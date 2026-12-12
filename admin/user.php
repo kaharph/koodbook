@@ -51,9 +51,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('The new password must be at least 8 characters.', 'error');
                 break;
             }
-            $pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
+            // The reset must also end every session for that account, or a
+            // stolen cookie would keep working with the old password.
+            $pdo->prepare('UPDATE users SET password = ?, session_version = session_version + 1 WHERE id = ?')
                 ->execute([hash_password($newPassword), $targetId]);
-            flash('Password for ' . $target['name'] . ' reset. New password: ' . $newPassword . ' — share it securely, it is shown only once.');
+            if ($isSelf) {
+                // Keep this admin signed in after resetting their own password.
+                $versionStmt = $pdo->prepare('SELECT session_version FROM users WHERE id = ?');
+                $versionStmt->execute([$targetId]);
+                $_SESSION['session_version'] = (int)$versionStmt->fetchColumn();
+            }
+            flash('Password for ' . $target['name'] . ' reset. New password: ' . $newPassword
+                . ' — share it securely, it is shown only once. Their other sessions were signed out.');
             break;
         case 'delete':
             if ($isSelf) { flash('You cannot delete your own account.', 'error'); break; }

@@ -15,7 +15,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $codeContent = trim((string)($_POST['code_content'] ?? ''));
     $tags = trim((string)($_POST['tags'] ?? ''));
     $visibility = normalise_visibility($_POST['visibility'] ?? 'public');
-    if ($title === '' || mb_strlen($title) > 160) { $error = 'Title required (max 160 chars).'; }
+    if (has_styled_text($title) || has_styled_text($content) || has_styled_text($tags) || has_styled_text($programmingLanguage)) { $error = STYLED_TEXT_MESSAGE; }
+    elseif ($title === '' || mb_strlen($title) > 160) { $error = 'Title required (max 160 chars).'; }
     elseif ($content === '' || mb_strlen($content) > 10000) { $error = 'Details required (max 10,000 chars).'; }
     elseif ($programmingLanguage === '' || mb_strlen($programmingLanguage) > 50) { $error = 'Programming language required.'; }
     else {

@@ -1,40 +1,12 @@
 // Chat message actions sit in a hover-only row: the ... control opens a small
 // menu, and a click elsewhere, Escape, or choosing an item closes it again.
 (function () {
-  // The menu opens upward by default; when the action row sits too close to the
-  // top of the viewport for that, flip it below the row instead of clipping.
+  // The menu opens upward, tucked against the ... control whatever the message
+  // holds: a photo, a file or plain text. When the action row sits too close to
+  // the top of the thread for that, it flips below the row instead.
   function placeMenu(menu, toggle) {
-    menu.classList.remove('is-below', 'is-side');
-    menu.style.top = '';
-    menu.style.left = '';
-    const row = toggle.closest('.message-row');
+    menu.classList.remove('is-below');
     const gap = 8;
-    // Messages with attachments are much taller than the one-line action row,
-    // so a menu pinned above that row used to float in the middle of the bubble
-    // (and, with several files, drift beside the action row instead of the
-    // message). Anchor those menus to the bubble's inner edge instead, just
-    // below it, or above it when the bottom of the viewport is close. Fixed
-    // positioning keeps them out of the thread's scroll clipping.
-    const actions = toggle.closest('.message-actions');
-    const bubble = row ? row.querySelector('.message-bubble') : null;
-    const attached = row ? row.querySelector('.message-media, .message-file, .message-audio') : null;
-    if (row && actions && bubble && attached) {
-      const fromMe = row.classList.contains('from-me');
-      const bubbleRect = bubble.getBoundingClientRect();
-      const width = menu.offsetWidth;
-      const height = menu.offsetHeight;
-      // The menu shares the bubble's inner edge: right edges line up for your
-      // own messages, left edges for theirs.
-      let left = fromMe ? bubbleRect.right - width : bubbleRect.left;
-      left = Math.min(Math.max(gap, left), window.innerWidth - width - gap);
-      let top = bubbleRect.bottom + gap;
-      if (top + height > window.innerHeight - gap) top = bubbleRect.top - height - gap;
-      top = Math.min(Math.max(gap, top), window.innerHeight - height - gap);
-      menu.classList.add('is-side');
-      menu.style.top = top + 'px';
-      menu.style.left = left + 'px';
-      return;
-    }
     const toggleRect = toggle.getBoundingClientRect();
     // The menu is clipped by the thread's scroll box, so leave room inside that
     // box rather than only below the top of the viewport: a message near the
@@ -54,9 +26,7 @@
     document.querySelectorAll('[data-actions-menu]').forEach((menu) => {
       if (menu.hidden) return;
       menu.hidden = true;
-      menu.classList.remove('is-below', 'is-side');
-      menu.style.top = '';
-      menu.style.left = '';
+      menu.classList.remove('is-below');
       const wrap = menu.closest('.message-actions');
       if (!wrap) return;
       wrap.classList.remove('is-open');
@@ -74,6 +44,9 @@
     if (!target || !target.closest) return;
     if (!document.querySelector('[data-actions-menu]:not([hidden])')) return;
     if (target.closest('.message-actions')) return;
+    // The confirm dialog opens while the actions menu is still up; a click on
+    // its buttons must work on the first press, not only close the menu.
+    if (target.closest('.confirm-backdrop')) return;
     if (!target.closest('a, button, [role="button"]')) return;
     event.preventDefault();
     event.stopPropagation();
@@ -102,12 +75,4 @@
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeMenus();
   });
-
-  // A fixed menu would drift away from its message, so any scroll or resize
-  // closes it instead of leaving it behind.
-  function closeFixedMenus() {
-    if (document.querySelector('.message-actions-menu.is-side:not([hidden])')) closeMenus();
-  }
-  window.addEventListener('scroll', closeFixedMenus, true);
-  window.addEventListener('resize', closeFixedMenus);
 })();

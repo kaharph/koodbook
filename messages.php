@@ -171,6 +171,23 @@ if ($group) {
     ];
 }
 
+// A one-to-one call can add a person. The call then moves into a new group
+// chat, so the same page needs the group call panel and its config.
+$directRoomConfig = null;
+if ($peer && $conversationId !== null) {
+    $directRoomConfig = [
+        'userId' => $userId,
+        'conversationId' => (int)$conversationId,
+        'memberIds' => [$userId, (int)$peer['id']],
+        'projectId' => 0,
+        'userName' => (string)$user['name'],
+        'iceServers' => call_ice_servers(),
+        // Must match WS_ROOM_CALL_MAX in ws-server.php.
+        'callLimit' => 6,
+        'lastMessageId' => 0,
+    ];
+}
+
 $pageTitle = $group ? $group['title'] : ($peer ? 'Chat with ' . $peer['name'] : 'Messages');
 require __DIR__ . '/includes/header.php';
 ?>
@@ -425,7 +442,7 @@ require __DIR__ . '/includes/header.php';
         <?php endif; ?>
     </section>
 </div>
-<?php if ($group): ?><?php $roomCallAsModal = true; require __DIR__ . '/includes/room_call_panel.php'; ?><?php endif; ?>
+<?php if ($group || $directRoomConfig): ?><?php $roomCallAsModal = true; require __DIR__ . '/includes/room_call_panel.php'; ?><?php endif; ?>
 <script src="<?= e(url('assets/new-chat.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/new-chat.js') ? (string)filemtime(__DIR__ . '/assets/new-chat.js') : '1') ?>" defer></script>
 <?php if ($peer): ?>
 <script type="application/json" id="messaging-config"><?= json_encode($messagingConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
@@ -434,6 +451,10 @@ require __DIR__ . '/includes/header.php';
 <script src="<?= e(url('assets/message-actions.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/message-actions.js') ? (string)filemtime(__DIR__ . '/assets/message-actions.js') : '1') ?>" defer></script>
 <script src="<?= e(url('assets/chat-delivery.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/chat-delivery.js') ? (string)filemtime(__DIR__ . '/assets/chat-delivery.js') : '1') ?>" defer></script>
 <script src="<?= e(url('assets/messages.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/messages.js') ? (string)filemtime(__DIR__ . '/assets/messages.js') : '1') ?>" defer></script>
+<?php if ($directRoomConfig): ?>
+<script type="application/json" id="room-config"><?= json_encode($directRoomConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<script src="<?= e(url('assets/room-call.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/room-call.js') ? (string)filemtime(__DIR__ . '/assets/room-call.js') : '1') ?>" defer></script>
+<?php endif; ?>
 <?php elseif ($group): ?>
 <script type="application/json" id="room-config"><?= json_encode($groupConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <script src="<?= e(url('assets/composer.js')) ?>?v=<?= e(is_file(__DIR__ . '/assets/composer.js') ? (string)filemtime(__DIR__ . '/assets/composer.js') : '1') ?>" defer></script>

@@ -25,6 +25,8 @@ if ($showComposerModal) {
 // Calls ring on every signed-in page, not only on the chat page.
 $showCallDialog = $footerUser && PHP_SAPI !== 'cli'
     && !str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/admin/');
+$callTonesFile = __DIR__ . '/../assets/call-tones.js';
+$callTonesVersion = is_file($callTonesFile) ? (string) filemtime($callTonesFile) : '1';
 $callScriptFile = __DIR__ . '/../assets/call-global.js';
 $callScriptVersion = is_file($callScriptFile) ? (string) filemtime($callScriptFile) : '1';
 $composerModalFile = __DIR__ . '/../assets/composer-modal.js';
@@ -58,6 +60,7 @@ $editorVersion = is_file($editorFile) ? (string) filemtime($editorFile) : '1';
     'tokenUrl' => url('ws_token.php'),
     'iceServers' => call_ice_servers(),
 ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<script src="<?= e(url('assets/call-tones.js')) ?>?v=<?= e($callTonesVersion) ?>"></script>
 <script src="<?= e(url('assets/call-global.js')) ?>?v=<?= e($callScriptVersion) ?>"></script>
 <?php endif; ?>
 </body>

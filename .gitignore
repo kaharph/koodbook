@@ -27,3 +27,13 @@ screenshot*.png
 .DS_Store
 Thumbs.db
 node_modules/
+
+# Local QA screenshots.
+call-test-*.png
+check-*.png
+
+# Local one-off DB helper scripts (they hold real connection strings).
+import_db.php
+create_missing_tables.php
+call-card-*.png
+database_clean.sql

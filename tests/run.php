@@ -75,7 +75,23 @@ function t_request(string $url, array $options = [], ?string $cookie = null): ar
     }
     if (isset($options['post'])) {
         $curlOptions[CURLOPT_POST] = true;
-        $curlOptions[CURLOPT_POSTFIELDS] = http_build_query($options['post']);
+        if (!empty($options['files'])) {
+            // A multipart body: the fields plus one uploaded file per key.
+            $fields = [];
+            foreach ($options['post'] as $key => $value) {
+                if (is_array($value)) {
+                    foreach ($value as $index => $item) $fields[$key . '[' . $index . ']'] = $item;
+                } else {
+                    $fields[$key] = $value;
+                }
+            }
+            foreach ($options['files'] as $key => $file) {
+                $fields[$key] = new CURLFile($file['path'], $file['type'] ?? 'image/png', $file['name'] ?? basename($file['path']));
+            }
+            $curlOptions[CURLOPT_POSTFIELDS] = $fields;
+        } else {
+            $curlOptions[CURLOPT_POSTFIELDS] = http_build_query($options['post']);
+        }
     }
     curl_setopt_array($ch, $curlOptions);
     $raw = curl_exec($ch);
@@ -109,11 +125,29 @@ function t_last_mail_token(string $file, string $needle): string
 }
 
 try {
+    // ----- Recovery: fixtures a killed run could not remove ----------------
+    // Ctrl+C or a crash skips the finally block below, and the leftovers then
+    // change counts the next run asserts on (a stale follower turns
+    // "Following (1)" into "Following (2)"). Only rows at least two hours old
+    // are touched, so a suite running right now keeps its own fixtures.
+    $staleUsers = $pdo->query("SELECT id FROM users
+        WHERE (email LIKE 'regression-%@example.com' OR name LIKE '\\_\\_regression%')
+          AND created_at < DATE_SUB(NOW(), INTERVAL 2 HOUR)")->fetchAll(PDO::FETCH_COLUMN);
+    if ($staleUsers) {
+        $staleIn = implode(',', array_map('intval', $staleUsers));
+        $pdo->exec("DELETE FROM follows WHERE follower_id IN ({$staleIn}) OR followed_id IN ({$staleIn})");
+        $pdo->exec("DELETE FROM users WHERE id IN ({$staleIn})");
+    }
+    $pdo->exec("DELETE FROM posts WHERE title LIKE '\\_\\_regression%' AND created_at < DATE_SUB(NOW(), INTERVAL 2 HOUR)");
+
     // ----- Fixtures: one page of 31 roots, plus a 12-reply thread ----------
     $title = '__regression_' . bin2hex(random_bytes(4));
     $stmt = $pdo->prepare('INSERT INTO posts (user_id, title, content) VALUES (?, ?, ?)');
     $stmt->execute([1, $title, 'Temporary regression-test post.']);
     $postId = (int)$pdo->lastInsertId();
+    // InnoDB keeps new full-text entries in a memory cache until it is flushed,
+    // so force the index to disk before the search assertions below.
+    $pdo->query('OPTIMIZE TABLE posts')->fetchAll();
 
     $insertComment = $pdo->prepare('INSERT INTO comments (post_id, user_id, comment) VALUES (?, 1, ?)');
     $rootIds = [];
@@ -572,6 +606,158 @@ try {
     t_assert($secondVote['status'] === 302 && count($storedVotes) === 1
         && (int)$storedVotes[0]['option_id'] === (int)$pollOptions[1]['id'],
         'a second vote replaces the first one while the poll is open');
+
+    // ----- Poll option images: one picture per option, checked before storage
+    $optionPng = sys_get_temp_dir() . '/koodbook_poll_' . bin2hex(random_bytes(4)) . '.png';
+    $optionFake = sys_get_temp_dir() . '/koodbook_poll_' . bin2hex(random_bytes(4)) . '.png';
+    // A tiny real PNG, written from its bytes so the check needs no GD.
+    file_put_contents($optionPng, base64_decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    ));
+    file_put_contents($optionFake, '<?php echo "not an image"; ?>');
+
+    $optionPollQuestion = '__regression_poll_image_' . bin2hex(random_bytes(4));
+    $optionPoll = t_request($baseUrl . '/create_post.php', [
+        'post' => [
+            'csrf_token' => $indexToken,
+            'post_type' => 'poll',
+            'title' => $optionPollQuestion,
+            'poll_option' => ['With a picture', 'Plain text'],
+        ],
+        'files' => ['poll_option_image[0]' => ['path' => $optionPng, 'type' => 'image/png', 'name' => 'option.png']],
+    ], $tmpCookie);
+    $optionPollStmt = $pdo->prepare('SELECT p.id, o.option_text, o.image_path FROM posts p JOIN poll_options o ON o.post_id = p.id WHERE p.user_id = ? AND p.title = ? ORDER BY o.position, o.id');
+    $optionPollStmt->execute([$tempUserId, $optionPollQuestion]);
+    $optionPollRows = $optionPollStmt->fetchAll();
+    $optionImagePath = (string)($optionPollRows[0]['image_path'] ?? '');
+    $optionImageFile = $optionImagePath !== '' ? t_request($baseUrl . '/' . $optionImagePath) : ['status' => 0, 'headers' => '', 'body' => ''];
+    t_assert($optionPoll['status'] === 302 && count($optionPollRows) === 2
+        && preg_match('/^uploads\/[a-f0-9]{32}\.png$/', $optionImagePath) === 1
+        && $optionPollRows[1]['image_path'] === null
+        && $optionImageFile['status'] === 200 && str_contains($optionImageFile['headers'], 'image/png'),
+        'a poll option image is stored under a random name, keeps its PNG type, and stays with its own option');
+
+    $optionPollPage = t_request($baseUrl . '/post.php?id=' . (int)($optionPollRows[0]['id'] ?? 0), [], $tmpCookie);
+    t_assert(str_contains($optionPollPage['body'], 'poll-option-image') && $optionImagePath !== ''
+        && str_contains($optionPollPage['body'], $optionImagePath),
+        'the poll shows the option image before voting');
+
+    $optionPollId = (int)($optionPollRows[0]['id'] ?? 0);
+    $editPollToken = t_csrf(t_request($baseUrl . '/edit_post.php?id=' . $optionPollId, [], $tmpCookie)['body']);
+    $editKeep = t_request($baseUrl . '/edit_post.php?id=' . $optionPollId, [
+        'post' => [
+            'csrf_token' => $editPollToken,
+            'post_id' => $optionPollId,
+            'post_type' => 'poll',
+            'title' => $optionPollQuestion,
+            'poll_option' => ['With a picture', 'Plain text'],
+            'poll_option_image_existing' => [$optionImagePath, ''],
+        ],
+    ], $tmpCookie);
+    $keepStmt = $pdo->prepare('SELECT image_path FROM poll_options WHERE post_id = ? ORDER BY position');
+    $keepStmt->execute([$optionPollId]);
+    $keepImages = $keepStmt->fetchAll(PDO::FETCH_COLUMN);
+    t_assert($editKeep['status'] === 302 && $keepImages[0] === $optionImagePath,
+        'editing a poll keeps the option image that was kept');
+
+    $editRemoveToken = t_csrf(t_request($baseUrl . '/edit_post.php?id=' . $optionPollId, [], $tmpCookie)['body']);
+    $editRemove = t_request($baseUrl . '/edit_post.php?id=' . $optionPollId, [
+        'post' => [
+            'csrf_token' => $editRemoveToken,
+            'post_id' => $optionPollId,
+            'post_type' => 'poll',
+            'title' => $optionPollQuestion,
+            'poll_option' => ['With a picture', 'Plain text'],
+            'poll_option_image_existing' => ['', ''],
+        ],
+    ], $tmpCookie);
+    $removeStmt = $pdo->prepare('SELECT image_path FROM poll_options WHERE post_id = ? ORDER BY position');
+    $removeStmt->execute([$optionPollId]);
+    $removeImages = $removeStmt->fetchAll(PDO::FETCH_COLUMN);
+    t_assert($editRemove['status'] === 302 && $removeImages[0] === null && $removeImages[1] === null,
+        'removing the option image on edit clears it');
+
+    $fakePollQuestion = '__regression_poll_fake_' . bin2hex(random_bytes(4));
+    $fakePoll = t_request($baseUrl . '/create_post.php', [
+        'post' => [
+            'csrf_token' => $indexToken,
+            'post_type' => 'poll',
+            'title' => $fakePollQuestion,
+            'poll_option' => ['Fake picture', 'Plain text'],
+        ],
+        'files' => ['poll_option_image[0]' => ['path' => $optionFake, 'type' => 'image/png', 'name' => 'option.png']],
+    ], $tmpCookie);
+    $fakePollStmt = $pdo->prepare('SELECT COUNT(*) FROM posts WHERE user_id = ? AND title = ?');
+    $fakePollStmt->execute([$tempUserId, $fakePollQuestion]);
+    t_assert($fakePoll['status'] === 302 && (int)$fakePollStmt->fetchColumn() === 0,
+        'a file that only claims to be an image is refused as a poll option image');
+
+    $orphanPollQuestion = '__regression_poll_orphan_' . bin2hex(random_bytes(4));
+    $orphanPoll = t_request($baseUrl . '/create_post.php', [
+        'post' => [
+            'csrf_token' => $indexToken,
+            'post_type' => 'poll',
+            'title' => $orphanPollQuestion,
+            'poll_option' => ['', 'Plain text'],
+        ],
+        'files' => ['poll_option_image[0]' => ['path' => $optionPng, 'type' => 'image/png', 'name' => 'option.png']],
+    ], $tmpCookie);
+    $orphanPollStmt = $pdo->prepare('SELECT COUNT(*) FROM posts WHERE user_id = ? AND title = ?');
+    $orphanPollStmt->execute([$tempUserId, $orphanPollQuestion]);
+    t_assert($orphanPoll['status'] === 302 && (int)$orphanPollStmt->fetchColumn() === 0,
+        'a poll option image without option text is refused');
+
+    @unlink($optionPng);
+    @unlink($optionFake);
+
+    // ----- Styled "font" letters are refused in every text field
+    t_assert(has_styled_text('𝓓𝓪𝓺𝓾𝓲𝓵') && has_styled_text('𝐁𝐨𝐥𝐝') && has_styled_text('ⓒⓘⓡⓒⓛⓔ')
+        && !has_styled_text('David Okoro') && !has_styled_text('名前テスト'),
+        'only styled Unicode letters count as a fake font');
+
+    $styledPost = t_request($baseUrl . '/create_post.php', ['post' => [
+        'csrf_token' => $indexToken,
+        'post_type' => 'discussion',
+        'content' => 'Styled 𝓽𝓮𝔁𝓽 should not be saved.',
+    ]], $tmpCookie);
+    $styledPostStmt = $pdo->prepare("SELECT COUNT(*) FROM posts WHERE user_id = ? AND content LIKE '%should not be saved%'");
+    $styledPostStmt->execute([$tempUserId]);
+    t_assert($styledPost['status'] === 302 && (int)$styledPostStmt->fetchColumn() === 0,
+        'a post written in a styled font is refused');
+
+    $styledProfileError = '';
+    try {
+        save_profile_fields($pdo, ['id' => $tempUserId], ['name' => 'Load Tester', 'bio' => '𝓗𝓮𝓵𝓵𝓸']);
+    } catch (RuntimeException $e) {
+        $styledProfileError = $e->getMessage();
+    }
+    $styledBioStmt = $pdo->prepare('SELECT bio FROM users WHERE id = ?');
+    $styledBioStmt->execute([$tempUserId]);
+    t_assert($styledProfileError === STYLED_TEXT_MESSAGE && (string)$styledBioStmt->fetchColumn() !== '𝓗𝓮𝓵𝓵𝓸',
+        'a profile bio in a styled font is refused');
+
+    $styledName = '𝓓𝓪𝓺𝓾𝓲𝓵';
+    $styledEmail = 'styled_' . bin2hex(random_bytes(4)) . '@example.com';
+    // The register form's CSRF token belongs to the session that fetched the
+    // page, so the GET and the POST share one cookie jar (a signed-in jar
+    // would just redirect to the feed).
+    $registerCookie = tempnam(sys_get_temp_dir(), 'koodbook-styled-register-');
+    $registerToken = t_csrf(t_request($baseUrl . '/register.php', [], $registerCookie)['body']);
+    // Signing up is limited to five attempts an hour per address, so each run
+    // spends one. Start this check with a full allowance; the limiter itself
+    // has its own tests.
+    $pdo->prepare("DELETE FROM rate_limits WHERE action = 'register'")->execute();
+    $styledRegister = t_request($baseUrl . '/register.php', ['post' => [
+        'csrf_token' => $registerToken,
+        'name' => $styledName,
+        'email' => $styledEmail,
+        'password' => 'Regression123!',
+    ]], $registerCookie);
+    @unlink($registerCookie);
+    $styledUserStmt = $pdo->prepare('SELECT COUNT(*) FROM users WHERE email = ?');
+    $styledUserStmt->execute([$styledEmail]);
+    t_assert((int)$styledUserStmt->fetchColumn() === 0 && str_contains($styledRegister['body'], 'Display name may only contain'),
+        'a signup name in a styled font is refused');
 
     $pdo->prepare('UPDATE posts SET poll_ends_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 3600), $pollId]);
     $closedVote = t_request($baseUrl . '/poll_vote.php', ['post' => [
@@ -1380,7 +1566,12 @@ try {
             && ($turnIce[1]['username'] ?? '') === 'probe-user' && ($turnIce[1]['credential'] ?? '') === 'probe-secret', 'a TURN relay joins the ICE list when configured');
         $emptyBodyRejected = false;
         try { validate_message_body(''); } catch (InvalidArgumentException $e) { $emptyBodyRejected = true; }
+        $emptyBodyRejected = $emptyBodyRejected && validate_message_body('名前テスト', true) === '名前テスト'
+            && validate_message_body('普通の文章です', true) === '普通の文章です';
         t_assert($emptyBodyRejected && validate_message_body('', true) === '', 'an attachment alone is a valid message');
+        $styledBodyRejected = false;
+        try { validate_message_body('𝓗𝓮𝓵𝓵𝓸 𝔀𝓸𝓻𝓵𝓭'); } catch (InvalidArgumentException $e) { $styledBodyRejected = $e->getMessage() === STYLED_TEXT_MESSAGE; }
+        t_assert($styledBodyRejected, 'a chat message in a styled font is refused');
 
         // A finished call leaves an entry in the thread: what happened, how long
         // it lasted, and a button that starts a new call.
@@ -2080,6 +2271,131 @@ try {
     t_assert($everyoneSend['status'] === 302 && (int)$broadcast->fetchColumn() >= 2 && (int)$selfNotified->fetchColumn() === 0,
         'a broadcast reaches every other active user but not the admin sending it');
 
+    // ----- Admin access rules -------------------------------------------
+    // A plain member must not reach an admin route, an admin action needs the
+    // session token, and the account guards hold.
+    $guardEmail = 'regression-admin-' . bin2hex(random_bytes(4)) . '@example.com';
+    $pdo->prepare('INSERT INTO users (name, email, password, email_verified_at) VALUES (?, ?, ?, NOW())')
+        ->execute(['__regression_member', $guardEmail, password_hash($tempPassword, PASSWORD_DEFAULT)]);
+    $guardId = (int)$pdo->lastInsertId();
+    $fixUserIds[] = $guardId;
+    $memberJar = tempnam(sys_get_temp_dir(), 'koodbook-member-');
+    $memberLoginToken = t_csrf(t_request($baseUrl . '/login.php', [], $memberJar)['body']);
+    $memberLogin = t_request($baseUrl . '/login.php', ['post' => [
+        'csrf_token' => $memberLoginToken,
+        'email' => $guardEmail,
+        'password' => $tempPassword,
+    ]], $memberJar);
+    t_assert($memberLogin['status'] === 302, 'the plain member used by the admin checks can log in');
+    // Walk the folder, so a new admin route is covered as soon as it exists.
+    // An id in the query is ignored by the routes that do not read one.
+    $adminFiles = glob(__DIR__ . '/../admin/*.php') ?: [];
+    sort($adminFiles);
+    $adminRoutes = array_map(static fn(string $path): string => 'admin/' . basename($path), $adminFiles);
+    t_assert(count($adminRoutes) >= 14, 'the admin folder still holds its route files');
+    $reached = [];
+    foreach ($adminRoutes as $adminRoute) {
+        $answer = t_request($baseUrl . '/' . $adminRoute . '?id=1', [], $memberJar);
+        if ($answer['status'] !== 403) $reached[] = $adminRoute . ' (' . $answer['status'] . ')';
+    }
+    if ($reached) echo '  reached: ' . implode(', ', $reached) . "\n";
+    t_assert($reached === [], 'a plain member gets 403 on every admin route');
+
+    // Every route file keeps its role check, and every route that handles a
+    // POST keeps its token check.
+    $unguarded = [];
+    foreach ($adminFiles as $adminFile) {
+        $source = (string)file_get_contents($adminFile);
+        if (!str_contains($source, 'require_admin()')) $unguarded[] = basename($adminFile) . ' has no role check';
+        if (str_contains($source, "REQUEST_METHOD']") && !str_contains($source, 'verify_csrf()')) {
+            $unguarded[] = basename($adminFile) . ' has no token check';
+        }
+    }
+    if ($unguarded) echo '  unguarded: ' . implode(', ', $unguarded) . "\n";
+    t_assert($unguarded === [], 'every admin route keeps its role check and every POST its token check');
+
+    // The account is read from the database on each request, so make sure this
+    // session still belongs to an active admin.
+    $pdo->prepare("UPDATE users SET role = 'admin', status = 'active' WHERE id = ?")->execute([$tempUserId]);
+    $adminUsersPage = t_request($baseUrl . '/admin/users.php', [], $tmpCookie);
+    $adminUsersToken = t_csrf($adminUsersPage['body']);
+    $noToken = t_request($baseUrl . '/admin/users.php', ['post' => [
+        'user_id' => $guardId,
+        'action' => 'suspend',
+    ]], $tmpCookie);
+    t_assert($noToken['status'] === 403, 'an admin action without the CSRF token is refused');
+
+    $selfSuspend = t_request($baseUrl . '/admin/users.php', ['post' => [
+        'csrf_token' => $adminUsersToken,
+        'user_id' => $tempUserId,
+        'action' => 'suspend',
+    ]], $tmpCookie);
+    $selfState = $pdo->prepare('SELECT status FROM users WHERE id = ?');
+    $selfState->execute([$tempUserId]);
+    t_assert($selfSuspend['status'] === 302 && $selfState->fetchColumn() === 'active',
+        'an admin cannot suspend their own account from the user list');
+
+    // A password reset ends the sessions that were open before it, or a stolen
+    // cookie would keep working after the password changed.
+    $memberBefore = t_request($baseUrl . '/admin/index.php', [], $memberJar);
+    $versionBefore = (int)$pdo->query('SELECT session_version FROM users WHERE id = ' . $guardId)->fetchColumn();
+    $adminUserPage = t_request($baseUrl . '/admin/user.php?id=' . $guardId, [], $tmpCookie);
+    $guardReset = t_request($baseUrl . '/admin/user.php?id=' . $guardId, ['post' => [
+        'csrf_token' => t_csrf($adminUserPage['body']),
+        'user_id' => $guardId,
+        'action' => 'reset_password',
+        'new_password' => 'Rotated123!',
+    ]], $tmpCookie);
+    $memberAfter = t_request($baseUrl . '/admin/index.php', [], $memberJar);
+    $guardRowStmt = $pdo->prepare('SELECT password, session_version FROM users WHERE id = ?');
+    $guardRowStmt->execute([$guardId]);
+    $guardRow = $guardRowStmt->fetch() ?: [];
+    t_assert($memberBefore['status'] === 403, 'the member session works before the password reset');
+    t_assert($guardReset['status'] === 302
+        && password_verify('Rotated123!', (string)($guardRow['password'] ?? ''))
+        && (int)($guardRow['session_version'] ?? 0) > $versionBefore
+        && $memberAfter['status'] === 302
+        && str_contains($memberAfter['headers'], 'login.php'),
+        'a password reset stores the new password and signs out the other sessions');
+
+    // The account page guards. A self-delete or self-demote would remove the
+    // admin's own access, so both are refused.
+    $adminSelfPage = t_request($baseUrl . '/admin/user.php?id=' . $tempUserId, [], $tmpCookie);
+    $adminSelfToken = t_csrf($adminSelfPage['body']);
+    $selfDelete = t_request($baseUrl . '/admin/user.php?id=' . $tempUserId, ['post' => [
+        'csrf_token' => $adminSelfToken,
+        'user_id' => $tempUserId,
+        'action' => 'delete',
+    ]], $tmpCookie);
+    $selfDeletePage = t_request($baseUrl . '/admin/user.php?id=' . $tempUserId, [], $tmpCookie);
+    t_assert($selfDelete['status'] === 302
+        && $selfDeletePage['status'] === 200
+        && str_contains($selfDeletePage['body'], 'You cannot delete your own account.'),
+        'an admin cannot delete their own account');
+
+    $selfDemote = t_request($baseUrl . '/admin/user.php?id=' . $tempUserId, ['post' => [
+        'csrf_token' => $adminSelfToken,
+        'user_id' => $tempUserId,
+        'action' => 'demote',
+    ]], $tmpCookie);
+    $selfRoleStmt = $pdo->prepare('SELECT role FROM users WHERE id = ?');
+    $selfRoleStmt->execute([$tempUserId]);
+    $selfRole = $selfRoleStmt->fetchColumn();
+    $selfDemotePage = t_request($baseUrl . '/admin/user.php?id=' . $tempUserId, [], $tmpCookie);
+    t_assert($selfDemote['status'] === 302
+        && $selfRole === 'admin'
+        && str_contains($selfDemotePage['body'], 'You cannot demote yourself.'),
+        'an admin cannot demote themselves');
+
+    // The "last active admin" rule counts every active admin in the database,
+    // and the admin sending the request always counts, so the rule cannot fire
+    // on this shared database without suspending the real admin accounts. Test
+    // the property it protects instead: a refused delete leaves access intact.
+    $adminsLeft = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'")->fetchColumn();
+    t_assert($adminsLeft >= 1 && $selfRole === 'admin',
+        'at least one active admin remains after the refused delete and demote');
+    @unlink($memberJar);
+
     // ----- Room invite search -------------------------------------------
     // The invite search form is a GET search, so it must sit outside the
     // message composer form; nested forms made its submit post an empty message.
@@ -2150,10 +2466,10 @@ try {
     $menuStyles = (string) file_get_contents(__DIR__ . '/../assets/style.css');
     t_assert(str_contains($menuScript, "classList.add('is-below')") && str_contains($menuStyles, '.message-actions-menu.is-below'),
         'the message options menu flips below the action row when there is no room above');
-    t_assert(str_contains($menuScript, 'Messages with attachments are much taller')
-        && str_contains($menuScript, 'bubbleRect.right - width')
-        && str_contains($menuStyles, '.message-actions-menu.is-side'),
-        'an attachment message anchors its options menu to the bubble instead of the action row');
+    t_assert(str_contains($menuScript, 'const toggleRect = toggle.getBoundingClientRect();')
+        && !str_contains($menuScript, 'bubbleRect')
+        && !str_contains($menuStyles, '.message-actions-menu.is-side'),
+        'the options menu opens next to its trigger for every message, photos included');
     $appSource = (string) file_get_contents(__DIR__ . '/../assets/app.js');
     t_assert(str_contains($appSource, 'A click outside an open menu only dismisses it')
         && str_contains($appSource, "if (!event.target.closest('a, button, [role=\"button\"]')) return;"),
@@ -2223,6 +2539,17 @@ try {
     t_assert(false, 'test run completed without exception: ' . $e->getMessage());
 } finally {
     try {
+        // Fixture rows are removed explicitly as well as by the foreign-key
+        // cascade, so a run leaves the same state on any table order.
+        $fixtureIds = array_values(array_filter(array_merge([$tempUserId], $fixUserIds)));
+        if ($fixtureIds) {
+            $fixtureIn = implode(',', array_map('intval', $fixtureIds));
+            foreach (['likes', 'post_bookmarks', 'comment_likes', 'user_skills', 'tag_follows',
+                'ws_tokens', 'answer_votes', 'message_reactions', 'user_pinned_posts'] as $fixtureTable) {
+                $pdo->exec("DELETE FROM {$fixtureTable} WHERE user_id IN ({$fixtureIn})");
+            }
+            $pdo->exec("DELETE FROM follows WHERE follower_id IN ({$fixtureIn}) OR followed_id IN ({$fixtureIn})");
+        }
         if ($removalId > 0) {
             $pdo->prepare('DELETE FROM moderation_removals WHERE id = ?')->execute([$removalId]);
         }

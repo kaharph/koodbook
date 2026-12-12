@@ -3,7 +3,8 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/functions.php';
 $user = require_admin();
 
-$caseId = (int)($_GET['id'] ?? $_POST['case_id'] ?? 0);
+// A POST names its case in the body; a GET in the URL.
+$caseId = (int)($_POST['case_id'] ?? $_GET['id'] ?? 0);
 $caseStmt = $pdo->prepare('SELECT c.*, a.name AS assignee_name FROM moderation_cases c LEFT JOIN users a ON a.id = c.assignee_id WHERE c.id = ?');
 $caseStmt->execute([$caseId]);
 $case = $caseStmt->fetch();

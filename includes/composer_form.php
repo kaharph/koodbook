@@ -15,7 +15,6 @@ $composerTypes = [
     'question' => ['label' => 'Question', 'icon' => 'question'],
     'snippet' => ['label' => 'Code snippet', 'icon' => 'code'],
     'project' => ['label' => 'Project showcase', 'icon' => 'project'],
-    'poll' => ['label' => 'Poll', 'icon' => 'poll'],
 ];
 $composerVisibilities = [
     'public' => ['label' => 'Public', 'icon' => 'globe'],
@@ -74,7 +73,7 @@ $composerVisibilities = [
                 </div>
                 <?= emoji_picker() ?>
                 <?= gif_picker() ?>
-                <button class="composer-icon" type="button" data-poll-toggle title="Add a poll" aria-label="Add a poll"><?= icon('poll') ?></button>
+                <button class="composer-icon" type="button" data-poll-toggle aria-pressed="false" title="Add a poll" aria-label="Add a poll"><?= icon('poll') ?></button>
                 <span class="composer-toolbar-separator" aria-hidden="true"></span>
                 <div class="composer-visibility" data-composer-visibility data-active="public">
                     <input type="hidden" name="visibility" value="public">
@@ -113,19 +112,29 @@ $composerVisibilities = [
                 <span class="composer-limit" data-limit-for="demo_url" data-limit-label="Demo URL" hidden></span>
             </label>
         </div>
-        <div class="composer-fields" data-for-type="poll" hidden>
+        <div class="composer-fields poll-panel" data-poll-panel hidden>
             <div class="composer-field poll-editor" data-poll-editor>
-                <span class="composer-field-label">Poll options</span>
+                <div class="poll-panel-head">
+                    <span class="composer-field-label">Poll options</span>
+                    <button class="more-link poll-close" type="button" data-poll-close>Remove poll</button>
+                </div>
                 <div class="poll-option-list" data-poll-options>
                     <?php for ($pollIndex = 0; $pollIndex < 2; $pollIndex++): ?>
                         <div class="poll-option-input">
                             <input type="text" name="poll_option[]" maxlength="120" placeholder="Option <?= $pollIndex + 1 ?>" aria-label="Poll option <?= $pollIndex + 1 ?>">
+                            <label class="poll-option-photo" title="Add an image to this option">
+                                <?= icon('image') ?>
+                                <span class="sr-only">Image for poll option <?= $pollIndex + 1 ?></span>
+                                <input type="file" name="poll_option_image[]" accept="image/jpeg,image/png,image/webp,image/gif" data-poll-image data-editor-preview="1">
+                                <img class="poll-option-photo-preview" data-poll-image-preview alt="" hidden>
+                            </label>
+                            <button class="poll-option-remove poll-option-clear" type="button" data-poll-image-clear aria-label="Remove option image" title="Remove option image" hidden><?= icon('close') ?></button>
                             <button class="poll-option-remove" type="button" data-poll-remove aria-label="Remove option" title="Remove option" hidden><?= icon('close') ?></button>
                         </div>
                     <?php endfor; ?>
                 </div>
                 <button class="more-link poll-add" type="button" data-poll-add><?= icon('plus') ?> Add option</button>
-                <small class="muted poll-hint">2 to 6 options · one choice each · results appear after voting</small>
+                <small class="muted poll-hint">2 to 6 options · one choice each · an optional image per option · results appear after voting</small>
             </div>
             <div class="composer-field">
                 <label for="composer-poll-ends">Poll ends (optional)

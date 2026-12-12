@@ -14,7 +14,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = trim((string)($_POST['name'] ?? ''));
 
     if ($action === 'create') {
-        if ($name === '' || mb_strlen($name) > 60) {
+        if (has_styled_text($name)) {
+            flash(STYLED_TEXT_MESSAGE, 'error');
+        } elseif ($name === '' || mb_strlen($name) > 60) {
             flash('Tag name is required and must be 60 characters or fewer.', 'error');
         } else {
             $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-');
@@ -32,7 +34,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'rename' && $tagId > 0) {
-        if ($name === '' || mb_strlen($name) > 60) {
+        if (has_styled_text($name)) {
+            flash(STYLED_TEXT_MESSAGE, 'error');
+        } elseif ($name === '' || mb_strlen($name) > 60) {
             flash('Tag name is required and must be 60 characters or fewer.', 'error');
         } else {
             $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-');

@@ -32,6 +32,10 @@ $editPath = 'edit_comment.php?id=' . $id . '&context=' . urlencode($context) . '
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $body = trim((string)($_POST['comment'] ?? ''));
+    if (has_styled_text($body)) {
+        flash(STYLED_TEXT_MESSAGE, 'error');
+        redirect($editPath);
+    }
     if ($body === '' || mb_strlen($body) > 2000) {
         flash('Comment must be between 1 and 2,000 characters.', 'error');
         redirect($editPath);

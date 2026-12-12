@@ -88,6 +88,7 @@ CREATE TABLE poll_options (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   post_id BIGINT UNSIGNED NOT NULL,
   option_text VARCHAR(120) NOT NULL,
+  image_path VARCHAR(255) NULL,
   position TINYINT UNSIGNED NOT NULL DEFAULT 0,
   CONSTRAINT fk_poll_options_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
   INDEX idx_poll_options_post (post_id, position)

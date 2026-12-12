@@ -45,7 +45,7 @@
     $like    = '%' . $q . '%';
     array_push($params, $like, $like, $like);
     }
-    if ($postType !== '' && in_array($postType, ['discussion', 'question', 'snippet', 'project'], true)) {
+    if ($postType !== '' && in_array($postType, ['discussion', 'question', 'snippet', 'project', 'poll'], true)) {
     $where[]  = 'p.post_type = ?';
     $params[] = $postType;
     }
@@ -166,6 +166,7 @@ LIMIT $limit OFFSET $offset";
             <a class="type-tab <?php echo $postType === 'question' ? 'active' : '' ?>" href="<?php echo e(url('index.php?type=question')) ?>">Questions</a>
             <a class="type-tab <?php echo $postType === 'snippet' ? 'active' : '' ?>" href="<?php echo e(url('index.php?type=snippet')) ?>">Snippets</a>
             <a class="type-tab <?php echo $postType === 'project' ? 'active' : '' ?>" href="<?php echo e(url('index.php?type=project')) ?>">Projects</a>
+            <a class="type-tab <?php echo $postType === 'poll' ? 'active' : '' ?>" href="<?php echo e(url('index.php?type=poll')) ?>">Polls</a>
         </div>
 
         <div class="feed-heading" id="posts">

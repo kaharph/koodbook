@@ -654,6 +654,9 @@ a:focus-visible { outline: 2px solid var(--green-forest); outline-offset: 2px; b
 }
 .admin-nav { flex-wrap: wrap; }
 .admin-nav .type-tab { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* The admin section bar keeps its plain look: a hovered pill is not filled, so
+   the bar never lights up as one block. The current page still stands out. */
+.admin-nav .type-tab:hover:not(.active) { background: var(--white); border-color: var(--border); color: var(--charcoal); }
 .tab-badge {
   display: inline-block;
   min-width: 18px;
@@ -807,6 +810,22 @@ a:focus-visible { outline: 2px solid var(--green-forest); outline-offset: 2px; b
   background: var(--ivory); color: var(--green-forest);
 }
 .composer-icon .icon, .composer-toolbar .emoji-toggle .icon { width: 20px; height: 20px; }
+/* The poll button stays lit while a poll is in the composer. */
+.composer-toolbar .composer-icon[aria-pressed="true"] { background: var(--ivory); color: var(--green-forest); }
+/* A poll turns the other tools off, so they show as unavailable. */
+.composer-tools .is-off .composer-icon,
+.composer-tools .is-off .emoji-toggle,
+.composer-tools .is-off .gif-toggle,
+.composer-tools .is-off .upload-add { opacity: 0.35; cursor: not-allowed; }
+.composer-tools button:disabled { cursor: not-allowed; }
+.composer-tools button:disabled:hover, .composer-tools button:disabled:focus-visible { background: transparent; color: var(--charcoal); }
+/* A tool a poll switched off must look dead on hover too: the image picker is a
+   label, so the disabled-button rule above does not reach it. */
+.composer-tools .is-off .composer-icon:hover,
+.composer-tools .is-off .emoji-toggle:hover,
+.composer-tools .is-off .upload-add:hover,
+.composer-tools .is-off .upload-add:focus-within { background: transparent; color: var(--charcoal); }
+.composer-tools .is-off .gif-toggle:hover, .composer-tools .is-off .gif-toggle:focus-visible { background: var(--ivory); border-color: var(--border); color: var(--muted); }
 .composer-icon-variant { display: none; align-items: center; justify-content: center; }
 [data-active="discussion"] [data-icon-variant="discussion"],
 [data-active="question"] [data-icon-variant="question"],
@@ -1422,6 +1441,16 @@ body.no-scroll { overflow: hidden; }
 .composer-field-label { font-size: 13px; font-weight: 600; color: var(--muted); }
 .poll-option-list { display: flex; flex-direction: column; gap: 6px; }
 .poll-option-input { display: flex; align-items: center; gap: 6px; }
+/* A poll option can carry one picture; the viewer keeps its text beside it. */
+.poll-option-image { flex: none; width: 44px; height: 44px; border-radius: var(--radius-sm); object-fit: cover; background: var(--ivory); }
+.poll-option-text, .poll-result-text { margin-right: auto; }
+.poll-option-photo { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--white); color: var(--muted); cursor: pointer; overflow: hidden; }
+.poll-option-photo:hover, .poll-option-photo:focus-within { border-color: var(--green-forest); color: var(--green-forest); }
+.poll-option-photo .icon { width: 14px; height: 14px; }
+.poll-option-photo input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.poll-option-photo-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.poll-option-photo-preview[hidden] { display: none; }
+.poll-option-clear .icon { width: 11px; height: 11px; }
 .poll-option-input input { flex: 1; min-width: 0; }
 .poll-option-remove { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--white); color: var(--muted); cursor: pointer; }
 .poll-option-remove:hover, .poll-option-remove:focus-visible { border-color: var(--danger); color: var(--danger); }
@@ -1430,6 +1459,10 @@ body.no-scroll { overflow: hidden; }
 .poll-add { align-self: flex-start; margin: 0; }
 .poll-add .icon { width: 13px; height: 13px; }
 .poll-hint { display: block; font-size: 11.5px; }
+/* The poll block in the composer: a box with the choices and the remove link. */
+.poll-panel { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--ivory); }
+.poll-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.poll-panel-head .more-link { margin: 0; }
 
 .post-stats {
   display: flex;
@@ -1554,6 +1587,9 @@ body.no-scroll { overflow: hidden; }
 
 .more-link { display: inline-block; color: var(--green-forest); text-decoration: none; font-weight: 700; font-size: 13px; margin: 6px 0; }
 .more-link:hover { text-decoration: underline; }
+/* Remove poll and Add option act on the poll; they are not links to read. */
+.poll-panel .more-link, .poll-panel .more-link:hover, .poll-panel .more-link:focus-visible,
+.poll-editor .more-link, .poll-editor .more-link:hover, .poll-editor .more-link:focus-visible { text-decoration: none; }
 .reply-row { margin-left: 42px; }
 .reply-form { margin: 8px 0 12px 42px; }
 .thread-root { border-bottom: 1px solid var(--border-light); padding: 6px 0 10px; }
@@ -2211,13 +2247,11 @@ summary:focus-visible,
    floats beside the bubble so the hidden row reserves no space. The row starts
    at the bubble edge and uses padding for the visual gap, so moving the pointer
    from the message to the controls never crosses a dead hover zone. */
-/* Vertically centred on the bubble without a transform: a transformed
-   ancestor would make the fixed menu below position against this row. */
+/* Vertically centred on the bubble without a transform, so the menu above the
+   row keeps its own coordinates. */
 .message-actions { position: absolute; top: calc(50% - 12px); left: 100%; z-index: 5; display: flex; align-items: center; gap: 2px; padding-left: 6px; opacity: 0; transition: opacity 0.12s ease; pointer-events: auto; }
 .from-me .message-actions { left: auto; right: 100%; padding-left: 0; padding-right: 6px; }
 .message-row:hover .message-actions, .message-row:focus-within .message-actions, .message-actions.is-open { opacity: 1; pointer-events: auto; }
-/* No fade while a menu is open: a partly transparent ancestor would make a
-   fixed menu position itself against this row instead of the viewport. */
 .message-actions.is-open { transition: none; }
 @media (hover: none) { .message-actions { opacity: 1; pointer-events: auto; } }
 .message-action-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
@@ -2227,13 +2261,7 @@ summary:focus-visible,
 .message-actions-menu[hidden] { display: none; }
 /* Flipped below the action row when there is no room above it. */
 .message-actions-menu.is-below { top: calc(100% + 8px); bottom: auto; }
-/* A message with photo, file or audio attachments is tall, so its menu is
-   anchored to the bubble edge (assets/message-actions.js sets the coordinates)
-   rather than floating over the middle of the bubble. It is fixed to the
-   viewport so the thread's scroll clipping cannot cut it off. */
-.message-actions-menu.is-side { position: fixed; top: auto; right: auto; bottom: auto; left: auto; z-index: 60; }
 .from-me .message-actions-menu { left: auto; right: 0; }
-.from-me .message-actions-menu.is-side { left: auto; right: auto; }
 .message-menu-item { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--charcoal); font: inherit; font-size: 13px; text-align: left; text-decoration: none; cursor: pointer; }
 .message-menu-item:hover, .message-menu-item:focus-visible { background: var(--ivory); color: var(--green-forest); }
 .message-menu-danger:hover, .message-menu-danger:focus-visible { background: var(--danger-soft); color: var(--danger); }
@@ -2410,6 +2438,11 @@ summary:focus-visible,
 .message-bubble:empty { display: none; }
 .message-media { display: block; max-width: min(260px, 100%); margin-top: 2px; border-radius: var(--radius); overflow: hidden; }
 .message-media img, .message-media video { display: block; max-width: 100%; max-height: 260px; width: auto; height: auto; min-width: 0; object-fit: contain; border-radius: var(--radius); }
+/* One photo or video in a message: a small square card that crops the picture
+   to fill it, so a tall phone photo no longer makes a huge bubble. */
+.message-bubble > .message-media:not(.message-audio) { width: 190px; max-width: 100%; aspect-ratio: 1 / 1; }
+.message-bubble > .message-media:not(.message-audio) img,
+.message-bubble > .message-media:not(.message-audio) video { width: 100%; height: 100%; max-width: 100%; max-height: none; object-fit: cover; }
 /* Several photos in one message stack as a compact pile, each peeking below
    the last. PHP renders at most four so a large album stays compact. */
 .message-media-stack { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; max-width: 190px; min-width: 0; margin-top: 2px; padding-bottom: 0; }
@@ -2470,11 +2503,24 @@ summary:focus-visible,
 .call-actions .message-icon-button:hover, .call-actions .message-icon-button:focus-within { background: rgba(255, 255, 255, 0.18); border-color: #fff; color: #fff; }
 .call-actions .message-icon-button[hidden], .call-actions span[hidden] { display: none; }
 .call-actions .message-icon-button.is-off { background: rgba(192, 57, 43, 0.3); border-color: rgba(192, 57, 43, 0.7); }
-.call-actions .call-accept { background: #35A46B; border-color: #35A46B; }
-.call-actions .call-accept:hover, .call-actions .call-accept:focus-within { background: #2C8F5C; border-color: #2C8F5C; }
+.call-actions .call-accept { background: #2C8F5C; border-color: #2C8F5C; }
+.call-actions .call-accept:hover, .call-actions .call-accept:focus-within { background: #247A4E; border-color: #247A4E; }
 .call-actions .call-decline, .call-actions .call-hangup { background: var(--danger); border-color: var(--danger); }
 .call-actions .call-decline:hover, .call-actions .call-hangup:hover { background: #A93226; border-color: #A93226; }
 .call-actions .phone-down { transform: rotate(135deg); }
+/* Add people: the group chats a running one-to-one call can move into. */
+.call-people { margin: 0; padding: 12px 16px; border-top: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); }
+.call-people[hidden] { display: none; }
+.call-people-title { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: #fff; }
+.call-people-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.call-people-item { padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.call-people-item:hover, .call-people-item:focus-visible { background: #2C8F5C; border-color: #2C8F5C; color: #fff; }
+/* A name that was already added stays visible but can no longer be used. */
+.call-people-item[disabled] { cursor: default; }
+.call-people-item[disabled]:hover, .call-people-item[disabled]:focus-visible { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.22); color: #fff; }
+.call-people-item.is-added { opacity: 0.6; border-style: dashed; }
+.call-people-status { margin: 8px 0 0; font-size: 12px; color: rgba(255, 255, 255, 0.72); }
+.call-people-status[hidden] { display: none; }
 @media (max-width: 600px) {
     .call-overlay { padding: 0; }
     .call-card { width: 100%; min-height: 100%; border-radius: 0; }
@@ -2545,12 +2591,20 @@ summary:focus-visible,
 .room-call-close[hidden] { display: none; }
 /* Tiles size themselves by how many people are in the call. */
 .room-call-body { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; align-items: start; }
-.room-call-grid { display: grid; gap: 10px; grid-template-columns: 1fr; }
+/* Tiles sit edge to edge, as a call in Messenger does: one thin seam, and the
+   rounded corners belong to the block, not to each tile. */
+.room-call-grid { display: grid; gap: 2px; grid-template-columns: 1fr; border-radius: var(--radius); overflow: hidden; }
+.room-call-grid .room-call-tile { border-radius: 0; }
 .room-call-grid[data-count="2"] { grid-template-columns: 1fr 1fr; }
 .room-call-grid[data-count="3"],
 .room-call-grid[data-count="4"] { grid-template-columns: 1fr 1fr; }
 .room-call-grid[data-count="5"],
 .room-call-grid[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* One or two people in a group call: a plain one-to-one view, no people list. */
+.room-call[data-size="1"] .room-call-body,
+.room-call[data-size="2"] .room-call-body { grid-template-columns: minmax(0, 1fr); }
+.room-call[data-size="1"] .room-call-people,
+.room-call[data-size="2"] .room-call-people { display: none; }
 .room-call-grid[data-count="1"] .room-call-tile { aspect-ratio: 16 / 9; }
 .room-call-grid[data-count="5"] .room-call-tile,
 .room-call-grid[data-count="6"] .room-call-tile { aspect-ratio: 1 / 1; }
@@ -2572,7 +2626,9 @@ summary:focus-visible,
 .room-call-bar span[hidden] { display: none; }
 .room-call-bar .button[hidden] { display: none; }
 .room-call-bar .button.is-off { background: var(--danger); border-color: var(--danger); color: #fff; }
-.room-call-leave { background: var(--danger); border-color: var(--danger); color: #fff; }
+/* A fixed red, not --danger: the dark theme makes that a light salmon, and a
+   white label on it is hard to read. */
+.room-call-leave { background: #C0392B; border-color: #C0392B; color: #fff; }
 .room-call-leave:hover, .room-call-leave:focus-visible { background: #A93226; border-color: #A93226; color: #fff; }
 /* People in the call, with their state and the host's controls. */
 .room-call-people h3 { margin: 0 0 8px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -2612,18 +2668,32 @@ summary:focus-visible,
 .call-card .room-call-bar .button { height: 38px; padding: 0 12px; font-size: 12.5px; }
 .call-card .room-call-bar .button-secondary { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.22); color: #fff; }
 /* Every control is a round button in the bar, as a one-to-one call has it. */
+.call-card .room-call-bar [data-room-call-add],
 .call-card .room-call-bar [data-room-call-mute],
 .call-card .room-call-bar [data-room-call-camera],
 .call-card .room-call-bar .room-call-leave { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0; border-radius: 50%; }
-.call-card .room-call-bar .room-call-leave { background: var(--danger); border-color: var(--danger); color: #fff; }
+.call-card .room-call-bar .room-call-leave { background: #C0392B; border-color: #C0392B; color: #fff; }
 .call-card .room-call-bar .room-call-leave:hover, .call-card .room-call-bar .room-call-leave:focus-visible { background: #A93226; border-color: #A93226; color: #fff; }
+
+/* A group call in the card ends with the same phone-down button as a
+   one-to-one call. The room keeps its own icon and "Leave call" label. */
+.room-call-leave-icon-card { display: none; }
+.call-card .room-call-bar .room-call-leave-icon-room { display: none; }
+.call-card .room-call-bar .room-call-leave-icon-card { display: inline-block; transform: rotate(135deg); }
 /* The label stays for screen readers; the button shows the icon alone. */
 .call-card .room-call-bar .room-call-leave span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .call-card .room-call-bar svg { width: 18px; height: 18px; }
-.call-card .room-call-bar .button[data-room-call-join] { background: #35A46B; border-color: #35A46B; color: #fff; border-radius: 999px; }
-.call-card .room-call-bar .button[data-room-call-join]:hover, .call-card .room-call-bar .button[data-room-call-join]:focus-visible { background: #2C8F5C; border-color: #2C8F5C; }
+.call-card .room-call-bar .button[data-room-call-join] { background: #2C8F5C; border-color: #2C8F5C; color: #fff; border-radius: 999px; }
+.call-card .room-call-bar .button[data-room-call-join]:hover, .call-card .room-call-bar .button[data-room-call-join]:focus-visible { background: #247A4E; border-color: #247A4E; }
 .call-card .room-call-bar .button-secondary.is-off { background: var(--danger); border-color: var(--danger); color: #fff; }
 .call-card .room-call-toasts { top: 12px; right: 16px; bottom: auto; }
+/* Adding people: a search box over the list of names, inside the call card. */
+.call-people-search { width: 100%; margin: 0 0 8px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 8px; background: rgba(0, 0, 0, 0.28); color: #fff; font: inherit; font-size: 12.5px; }
+.call-people-search::placeholder { color: rgba(255, 255, 255, 0.55); }
+.call-people-search:focus-visible { outline: 2px solid #2C8F5C; outline-offset: 1px; }
+.room-call-add-people .call-people-list { max-height: 150px; overflow: auto; }
+.call-card .room-call-add-people { order: 1; flex: 1 0 100%; }
+.call-card .room-call-add-people[hidden] { display: none; }
 @media (max-width: 600px) {
     .call-card .room-call-head { flex: 1 0 100%; padding: 10px 16px 0; }
     .call-card .room-call-bar { flex: 1 0 100%; justify-content: flex-start; padding: 8px 16px 14px; }

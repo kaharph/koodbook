@@ -422,6 +422,8 @@
 
   function initSinglePreviews() {
     document.querySelectorAll('input[type="file"]:not(.upload-input)').forEach(function (input) {
+      // A poll option image is used exactly as chosen: no preview box, no Edit.
+      if (input.hasAttribute('data-poll-image')) return;
       if (input.dataset.editorPreview) return;
       // Editor and wizard pickers already preview through app.js, so they only
       // get the crop step; plain form pickers (Settings) get preview + Edit.
@@ -491,7 +493,8 @@
    * input, so the existing PHP upload pipeline sees a normal upload.
    */
   function initCropInputs() {
-    document.querySelectorAll('input[type="file"][data-crop]').forEach(function (input) {
+    // Poll option images are never cropped; app.js shows their own preview.
+    document.querySelectorAll('input[type="file"][data-crop]:not([data-poll-image])').forEach(function (input) {
       input.addEventListener('change', function () {
         if (input.dataset.cropApplying === '1') return;
         var picked = Array.prototype.slice.call(input.files || []);

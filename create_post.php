@@ -29,16 +29,32 @@ if (trim((string)($_POST['gif_url'] ?? '')) !== '' && $gifUrl === null) {
 }
 
 // Poll answers arrive as poll_option[]; blank slots are ignored so the two
-// default rows can stay untouched when a shorter poll is posted.
+// default rows can stay untouched when a shorter poll is posted. The option
+// images arrive in poll_option_image[] and keep the same index, so each
+// picture stays with the text it was picked for.
+$rawPollOptions = (array)($_POST['poll_option'] ?? []);
 $pollOptions = array_values(array_filter(array_map(
     static fn($option): string => trim((string)$option),
-    (array)($_POST['poll_option'] ?? [])
+    $rawPollOptions
 ), static fn(string $option): bool => $option !== ''));
 $pollEndsRaw = trim((string)($_POST['poll_ends_at'] ?? ''));
 $pollEndsAt = null;
 
 $allowedTypes = ['discussion', 'question', 'snippet', 'project', 'poll'];
 if (!in_array($postType, $allowedTypes, true)) $postType = 'discussion';
+
+// Styled Unicode letters are refused in every text field, so every post reads
+// in one normal font. Poll choices and the snippet language are checked too.
+if (styled_text_field([
+    'content' => $content,
+    'title' => $title,
+    'tags' => $tags,
+    'programming_language' => $programmingLanguage,
+    'poll_option' => $rawPollOptions,
+]) !== null) {
+    flash(STYLED_TEXT_MESSAGE, 'error');
+    redirect('index.php');
+}
 
 // Limits shared by every type (snippet descriptions are optional but capped too).
 if (mb_strlen($content) > 10000) { flash('Post content too long (max 10,000 chars).', 'error'); redirect('index.php'); }
@@ -83,6 +99,13 @@ try {
     // The first image is the cover (posts.image); save_post_images stores the rest.
     $imagePaths = upload_images('images');
     $image = $imagePaths[0] ?? null;
+    // Option images are checked before any file is stored; only polls use them.
+    $pollOptionImages = [];
+    if ($postType === 'poll') {
+        $pollOptionFiles = uploaded_files_keyed('poll_option_image');
+        $pollOptionExtensions = validate_poll_option_images($rawPollOptions, $pollOptionFiles);
+        $pollOptionImages = store_poll_option_images($pollOptionFiles, $pollOptionExtensions);
+    }
     if ($categoryId !== null) {
         $check = $pdo->prepare('SELECT id FROM categories WHERE id=?');
         $check->execute([$categoryId]);
@@ -126,9 +149,12 @@ try {
     }
 
     if ($postType === 'poll') {
-        $optionStmt = $pdo->prepare('INSERT INTO poll_options (post_id, option_text, position) VALUES (?, ?, ?)');
-        foreach ($pollOptions as $position => $pollOption) {
-            $optionStmt->execute([$postId, $pollOption, $position]);
+        $optionStmt = $pdo->prepare('INSERT INTO poll_options (post_id, option_text, position, image_path) VALUES (?, ?, ?, ?)');
+        $position = 0;
+        foreach ($rawPollOptions as $index => $rawPollOption) {
+            $pollOption = trim((string)$rawPollOption);
+            if ($pollOption === '') continue;
+            $optionStmt->execute([$postId, $pollOption, $position++, $pollOptionImages[$index] ?? null]);
         }
     }
 

@@ -77,16 +77,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('None of the selected posts still exist.', 'error');
             }
         }
-    } elseif ($action === 'delete' && $postId > 0) {
+    } elseif (in_array($action, ['delete', 'pin', 'unpin'], true) && $postId > 0) {
+        // A stale page can send an id whose post is gone; report it, do not
+        // pretend the action worked.
         $exists = $pdo->prepare('SELECT id FROM posts WHERE id = ?');
         $exists->execute([$postId]);
-        if ($exists->fetchColumn()) {
+        if (!$exists->fetchColumn()) {
+            flash('That post no longer exists.', 'error');
+        } elseif ($action === 'delete') {
             admin_remove_post($pdo, $postId, (int)$user['id'], trim((string)($_POST['reason'] ?? '')));
             flash('Post #' . $postId . ' and its comments, answers and images were removed.');
+        } else {
+            $pdo->prepare('UPDATE posts SET is_pinned = ? WHERE id = ?')->execute([$action === 'pin' ? 1 : 0, $postId]);
+            flash($action === 'pin' ? 'Post #' . $postId . ' pinned.' : 'Post #' . $postId . ' unpinned.');
         }
-    } elseif (in_array($action, ['pin', 'unpin'], true) && $postId > 0) {
-        $pdo->prepare('UPDATE posts SET is_pinned = ? WHERE id = ?')->execute([$action === 'pin' ? 1 : 0, $postId]);
-        flash($action === 'pin' ? 'Post #' . $postId . ' pinned.' : 'Post #' . $postId . ' unpinned.');
     }
     $query = array_filter(['q' => $q, 'type' => $typeFilter, 'visibility' => $visibilityFilter, 'page' => $page > 1 ? $page : null], static fn($v) => $v !== null && $v !== '');
     redirect('admin/posts.php' . ($query ? '?' . http_build_query($query) : ''));

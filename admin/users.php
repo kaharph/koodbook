@@ -23,7 +23,9 @@ $countStmt->execute($params);
 $total = (int)$countStmt->fetchColumn();
 $totalPages = max(1, (int)ceil($total / $limit));
 
-$stmt = $pdo->prepare("SELECT u.*, (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id) posts_count FROM users u $whereSql ORDER BY u.created_at DESC LIMIT $limit OFFSET $offset");
+$stmt = $pdo->prepare("SELECT u.id, u.name, u.email, u.role, u.status, u.profile_picture, u.created_at,
+    (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id) posts_count
+    FROM users u $whereSql ORDER BY u.created_at DESC LIMIT $limit OFFSET $offset");
 $stmt->execute($params);
 $users = $stmt->fetchAll();
 
@@ -31,11 +33,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $targetId = (int)($_POST['user_id'] ?? 0);
     $action = $_POST['action'] ?? '';
-    if ($targetId !== (int)$user['id']) {
-        $t = $pdo->prepare('SELECT * FROM users WHERE id = ?');
+    if ($targetId === (int)$user['id']) {
+        flash('Use your own settings to change your account.', 'error');
+    } else {
+        $t = $pdo->prepare('SELECT id, name, role, status FROM users WHERE id = ?');
         $t->execute([$targetId]);
         $target = $t->fetch();
-        if ($target) {
+        if (!$target) {
+            flash('That user no longer exists.', 'error');
+        } else {
             if ($action === 'suspend') {
                 $pdo->prepare('UPDATE users SET status = "suspended" WHERE id = ?')->execute([$targetId]);
                 flash('User suspended.');
@@ -51,7 +57,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
-    redirect('admin/users.php' . ($_GET ? '?' . http_build_query($_GET) : ''));
+    // Return to the same filtered page, but with the known filters only.
+    $returnQuery = array_filter([
+        'q' => $q,
+        'role' => $roleFilter,
+        'status' => $statusFilter,
+        'page' => $page > 1 ? $page : null,
+    ], static fn($value) => $value !== null && $value !== '');
+    redirect('admin/users.php' . ($returnQuery ? '?' . http_build_query($returnQuery) : ''));
 }
 
 require __DIR__ . '/../includes/header.php';
@@ -84,6 +97,9 @@ require __DIR__ . '/../includes/header.php';
                 </div>
                 <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <a class="button button-small button-secondary" href="<?= e(url('admin/user.php?id=' . (int)$u['id'])) ?>">Manage</a>
+                <?php if ((int)$u['id'] === (int)$user['id']): ?>
+                    <span class="muted" style="font-size:12px;">This is you</span>
+                <?php else: ?>
                 <form method="post" style="display:flex;gap:6px;">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
@@ -98,6 +114,7 @@ require __DIR__ . '/../includes/header.php';
                         <button class="button button-small button-secondary" type="submit" name="action" value="demote">Demote</button>
                     <?php endif; ?>
                 </form>
+                <?php endif; ?>
                 </div>
             </div>
         <?php endforeach; ?>

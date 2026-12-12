@@ -11,12 +11,12 @@ $existingTags = post_tags_string($pdo, $id);
 $existingPollOptions = [];
 $existingPollEndsAt = $post['poll_ends_at'] ?? '';
 if ($post['post_type'] === 'poll') {
-    $poStmt = $pdo->prepare('SELECT option_text FROM poll_options WHERE post_id = ? ORDER BY position ASC, id ASC');
+    $poStmt = $pdo->prepare('SELECT option_text, image_path FROM poll_options WHERE post_id = ? ORDER BY position ASC, id ASC');
     $poStmt->execute([$id]);
-    $existingPollOptions = $poStmt->fetchAll(PDO::FETCH_COLUMN);
+    $existingPollOptions = $poStmt->fetchAll();
 }
 // Pad to at least 2 rows for editing
-while (count($existingPollOptions) < 2) $existingPollOptions[] = '';
+while (count($existingPollOptions) < 2) $existingPollOptions[] = ['option_text' => '', 'image_path' => null];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
@@ -29,14 +29,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $repositoryUrl = validate_url($_POST['repository_url'] ?? '');
     $demoUrl = validate_url($_POST['demo_url'] ?? '');
     $tags = trim((string)($_POST['tags'] ?? ''));
+    $rawPollOptions = (array)($_POST['poll_option'] ?? []);
     $pollOptions = array_values(array_filter(array_map(
         static fn($option): string => trim((string)$option),
-        (array)($_POST['poll_option'] ?? [])
+        $rawPollOptions
     ), static fn(string $option): bool => $option !== ''));
     $pollEndsRaw = trim((string)($_POST['poll_ends_at'] ?? ''));
 
     $allowedTypes = ['discussion', 'question', 'snippet', 'project', 'poll'];
     if (!in_array($postType, $allowedTypes, true)) $postType = 'discussion';
+
+    // Styled Unicode letters are refused here too, so an edit cannot add them.
+    if (styled_text_field([
+        'title' => $title,
+        'content' => $content,
+        'tags' => $tags,
+        'programming_language' => $programmingLanguage,
+        'poll_option' => $rawPollOptions,
+    ]) !== null) {
+        flash(STYLED_TEXT_MESSAGE, 'error');
+        redirect('edit_post.php?id=' . $id);
+    }
 
     // Validate
     $err = '';
@@ -136,22 +149,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // exist, so existing votes are not orphaned.
         $pollOptionsLocked = false;
         if ($postType === 'poll' && count($pollOptions) >= 2) {
+            $storedStmt = $pdo->prepare('SELECT option_text, image_path FROM poll_options WHERE post_id = ? ORDER BY position ASC, id ASC');
+            $storedStmt->execute([$id]);
+            $storedOptions = $storedStmt->fetchAll();
+            $storedImages = array_column($storedOptions, 'image_path');
+            // A new picture is checked before any file is stored; a kept one
+            // has to be a path this poll already owns.
+            $pollOptionFiles = uploaded_files_keyed('poll_option_image');
+            $pollOptionExtensions = validate_poll_option_images($rawPollOptions, $pollOptionFiles);
+            $submittedImages = (array)($_POST['poll_option_image_existing'] ?? []);
+            $wantedTexts = [];
+            $wantedImages = [];
+            $wantedImagesByIndex = [];
+            foreach ($rawPollOptions as $index => $rawPollOption) {
+                $rawPollOption = trim((string)$rawPollOption);
+                if ($rawPollOption === '') continue;
+                $kept = (string)($submittedImages[$index] ?? '');
+                $wantedTexts[] = $rawPollOption;
+                $wantedImagesByIndex[$index] = isset($pollOptionFiles[$index])
+                    ? null
+                    : (in_array($kept, $storedImages, true) ? $kept : null);
+                $wantedImages[] = $wantedImagesByIndex[$index];
+            }
             $vcStmt = $pdo->prepare('SELECT COUNT(*) FROM poll_votes WHERE post_id = ?');
             $vcStmt->execute([$id]);
             $hasVotes = (int)$vcStmt->fetchColumn() > 0;
             if ($hasVotes) {
                 // Detect whether the user actually tried to change the options.
-                $storedStmt = $pdo->prepare('SELECT option_text FROM poll_options WHERE post_id = ? ORDER BY position ASC, id ASC');
-                $storedStmt->execute([$id]);
-                $storedOptions = $storedStmt->fetchAll(PDO::FETCH_COLUMN);
-                if (array_values($storedOptions) !== $pollOptions) {
+                $storedTexts = array_map('strval', array_column($storedOptions, 'option_text'));
+                if ($storedTexts !== $wantedTexts || $storedImages !== $wantedImages) {
                     $pollOptionsLocked = true;
                 }
             } else {
+                $uploadedImages = store_poll_option_images($pollOptionFiles, $pollOptionExtensions);
                 $pdo->prepare('DELETE FROM poll_options WHERE post_id = ?')->execute([$id]);
-                $optionStmt = $pdo->prepare('INSERT INTO poll_options (post_id, option_text, position) VALUES (?, ?, ?)');
-                foreach ($pollOptions as $position => $pollOption) {
-                    $optionStmt->execute([$id, $pollOption, $position]);
+                $optionStmt = $pdo->prepare('INSERT INTO poll_options (post_id, option_text, position, image_path) VALUES (?, ?, ?, ?)');
+                $position = 0;
+                foreach ($rawPollOptions as $index => $rawPollOption) {
+                    $rawPollOption = trim((string)$rawPollOption);
+                    if ($rawPollOption === '') continue;
+                    $optionStmt->execute([$id, $rawPollOption, $position++, $uploadedImages[$index] ?? $wantedImagesByIndex[$index] ?? null]);
                 }
             }
         }
@@ -217,8 +254,17 @@ require __DIR__ . '/includes/header.php';
             <span class="composer-field-label">Poll options</span>
             <div class="poll-option-list" data-poll-options>
                 <?php foreach ($existingPollOptions as $pollIndex => $pollOption): ?>
+                    <?php $optionImage = (string)($pollOption['image_path'] ?? ''); ?>
                     <div class="poll-option-input">
-                        <input type="text" name="poll_option[]" maxlength="120" value="<?= e($pollOption) ?>" placeholder="Option <?= $pollIndex + 1 ?>" aria-label="Poll option <?= $pollIndex + 1 ?>">
+                        <input type="text" name="poll_option[]" maxlength="120" value="<?= e($pollOption['option_text']) ?>" placeholder="Option <?= $pollIndex + 1 ?>" aria-label="Poll option <?= $pollIndex + 1 ?>">
+                        <input type="hidden" name="poll_option_image_existing[]" value="<?= e($optionImage) ?>">
+                        <label class="poll-option-photo" title="Add or replace the image of this option">
+                            <?= icon('image') ?>
+                            <span class="sr-only">Image for poll option <?= $pollIndex + 1 ?></span>
+                            <input type="file" name="poll_option_image[]" accept="image/jpeg,image/png,image/webp,image/gif" data-poll-image data-editor-preview="1">
+                            <img class="poll-option-photo-preview" data-poll-image-preview src="<?= $optionImage !== '' ? e(url($optionImage)) : '' ?>" alt="" <?= $optionImage !== '' ? '' : 'hidden' ?>>
+                        </label>
+                        <button class="poll-option-remove poll-option-clear" type="button" data-poll-image-clear aria-label="Remove option image" title="Remove option image" <?= $optionImage !== '' ? '' : 'hidden' ?>><?= icon('close') ?></button>
                         <button class="poll-option-remove" type="button" data-poll-remove aria-label="Remove option" title="Remove option" hidden><?= icon('close') ?></button>
                     </div>
                 <?php endforeach; ?>

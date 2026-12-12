@@ -11,7 +11,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = trim((string)($_POST['name'] ?? ''));
 
     if ($action === 'create') {
-        if ($name === '' || mb_strlen($name) > 80) {
+        if (has_styled_text($name)) {
+            flash(STYLED_TEXT_MESSAGE, 'error');
+        } elseif ($name === '' || mb_strlen($name) > 80) {
             flash('Category name is required and must be 80 characters or fewer.', 'error');
         } else {
             $exists = $pdo->prepare('SELECT id FROM categories WHERE category_name = ?');
@@ -24,7 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'rename' && $categoryId > 0) {
-        if ($name === '' || mb_strlen($name) > 80) {
+        if (has_styled_text($name)) {
+            flash(STYLED_TEXT_MESSAGE, 'error');
+        } elseif ($name === '' || mb_strlen($name) > 80) {
             flash('Category name is required and must be 80 characters or fewer.', 'error');
         } else {
             $conflict = $pdo->prepare('SELECT id FROM categories WHERE category_name = ? AND id <> ?');

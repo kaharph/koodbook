@@ -476,7 +476,7 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
         $conversationId = (int)($data['conversation_id'] ?? 0);
         $action = (string)($data['action'] ?? '');
         if ($conversationId <= 0
-            || !in_array($action, ['join', 'leave', 'signal', 'state', 'mute', 'unmute', 'kick', 'status'], true)) return;
+            || !in_array($action, ['join', 'leave', 'signal', 'state', 'mute', 'unmute', 'kick', 'status', 'add'], true)) return;
         if (!ws_db(fn(PDO $pdo) => is_project_room_member($pdo, $conversationId, $userId))) {
             ws_send($clients, $clientId, ['type' => 'error', 'message' => 'You are not a member of this conversation.']);
             return;
@@ -494,6 +494,77 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
                 'names' => $people,
                 'host' => (int)($roomCallInfo[$conversationId]['host'] ?? 0),
                 'media' => (string)($roomCallInfo[$conversationId]['media'] ?? 'video'),
+            ]);
+            return;
+        }
+
+        // A member of the call adds another developer to the group chat, and
+        // that person is asked to join the call. Only a group chat takes a new
+        // member; a project room has its own member list.
+        if ($action === 'add') {
+            if (!isset($roomCalls[$conversationId][$userId])) return;
+            $target = (int)($data['user_id'] ?? 0);
+            if ($target <= 0 || $target === $userId) return;
+            $info = ws_db(function (PDO $pdo) use ($conversationId, $target): array {
+                $row = $pdo->prepare('SELECT title, project_id FROM conversations WHERE id = ?');
+                $row->execute([$conversationId]);
+                $member = $pdo->prepare('SELECT COUNT(*) FROM conversation_participants WHERE conversation_id = ? AND user_id = ?');
+                $member->execute([$conversationId, $target]);
+                $person = $pdo->prepare("SELECT id, name FROM users WHERE id = ? AND status = 'active'");
+                $person->execute([$target]);
+                return [
+                    'conversation' => $row->fetch() ?: [],
+                    'is_member' => (int)$member->fetchColumn() > 0,
+                    'person' => $person->fetch() ?: [],
+                ];
+            });
+            $name = (string)($info['person']['name'] ?? '');
+            $failed = 'That person could not be added to the call.';
+            if (empty($info['conversation']['title']) || (int)($info['conversation']['project_id'] ?? 0) > 0) {
+                $failed = 'People can only be added in a group chat.';
+            } elseif ($info['is_member']) {
+                $failed = ($name !== '' ? $name : 'That person') . ' is already in this chat.';
+            } elseif (empty($info['person'])) {
+                $failed = 'That person could not be found.';
+            } else {
+                $added = ws_db(function (PDO $pdo) use ($conversationId, $target): bool {
+                    try {
+                        $pdo->prepare("INSERT INTO conversation_participants (conversation_id, user_id, role, last_read_at) VALUES (?, ?, 'member', NOW())")
+                            ->execute([$conversationId, $target]);
+                        $pdo->prepare('UPDATE conversations SET updated_at = NOW() WHERE id = ?')->execute([$conversationId]);
+                        return true;
+                    } catch (Throwable $e) {
+                        return false;
+                    }
+                });
+                if ($added) {
+                    // The new member sees the same call card as every other member.
+                    ws_room_call_invite(
+                        $clients,
+                        $roomCalls,
+                        $conversationId,
+                        $userId,
+                        (string)($clients[$clientId]['name'] ?? 'Someone'),
+                        (string)($roomCallInfo[$conversationId]['media'] ?? 'video'),
+                        $target
+                    );
+                    ws_send($clients, $clientId, [
+                        'type' => 'room_call',
+                        'action' => 'added',
+                        'conversation_id' => $conversationId,
+                        'user_id' => $target,
+                        'name' => $name,
+                    ]);
+                    ws_log("room_call {$conversationId} added user {$target} by {$userId}");
+                    return;
+                }
+            }
+            ws_send($clients, $clientId, [
+                'type' => 'room_call',
+                'action' => 'add_failed',
+                'conversation_id' => $conversationId,
+                'user_id' => $target,
+                'message' => $failed,
             ]);
             return;
         }
@@ -782,11 +853,95 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
         $action = (string)($data['action'] ?? '');
         $callId = substr(trim((string)($data['call_id'] ?? '')), 0, 64);
         if ($to <= 0 || $to === $userId || $callId === ''
-            || !in_array($action, ['invite', 'accept', 'decline', 'end', 'signal'], true)) {
+            || !in_array($action, ['invite', 'accept', 'decline', 'end', 'signal', 'move', 'add', 'handoff'], true)) {
             return;
         }
         if (ws_db(fn(PDO $pdo) => find_direct_conversation($pdo, $userId, $to)) === null) {
             ws_send($clients, $clientId, ['type' => 'error', 'message' => 'Calls are only available inside a direct conversation.']);
+            return;
+        }
+
+        // The call continues in a group chat: the one-to-one chat keeps no call
+        // entry, because the call did not end there.
+        if ($action === 'handoff') {
+            unset($calls[$callId]);
+            return;
+        }
+
+        // Add a person to a running one-to-one call. A new group chat is made
+        // for the three people and both people in the call move into its call
+        // in place; the one-to-one chat stays exactly as it was.
+        if ($action === 'add') {
+            $addUserId = (int)($data['user_id'] ?? 0);
+            if ($addUserId <= 0 || $addUserId === $userId || $addUserId === $to) return;
+            $addMedia = ($data['media'] ?? '') === 'audio' ? 'audio' : 'video';
+            // One group chat per call. A second click, or a retry after a slow
+            // answer, must not make another chat and must not move the call a
+            // second time; the same answer is sent again instead.
+            $made = $calls[$callId]['group_id'] ?? 0;
+            if ($made > 0) {
+                if ((int)($calls[$callId]['group_user'] ?? 0) !== $addUserId) {
+                    ws_send($clients, $clientId, ['type' => 'error', 'message' => 'This call already moved into a group chat.']);
+                    return;
+                }
+                $group = [
+                    'id' => (int)$made,
+                    'title' => (string)($calls[$callId]['group_title'] ?? ''),
+                    'name' => (string)($calls[$callId]['group_name'] ?? ''),
+                ];
+            } else {
+                $group = ws_db(function (PDO $pdo) use ($userId, $to, $addUserId): ?array {
+                    $stmt = $pdo->prepare("SELECT id, name FROM users WHERE status = 'active' AND id IN (?, ?, ?)");
+                    $stmt->execute([$userId, $to, $addUserId]);
+                    $names = [];
+                    foreach ($stmt->fetchAll() as $row) $names[(int)$row['id']] = (string)$row['name'];
+                    if (!isset($names[$userId], $names[$to], $names[$addUserId])) return null;
+                    $title = mb_substr(implode(', ', [$names[$userId], $names[$to], $names[$addUserId]]), 0, 120);
+                    try {
+                        $id = create_group_conversation($pdo, $userId, $title, [$to, $addUserId]);
+                    } catch (Throwable $e) {
+                        return null;
+                    }
+                    return ['id' => $id, 'title' => $title, 'name' => $names[$addUserId]];
+                });
+                if (!is_array($group)) {
+                    ws_send($clients, $clientId, ['type' => 'error', 'message' => 'That person could not be added to the call.']);
+                    return;
+                }
+                // Remember the chat, so a repeat of this request reuses it.
+                if (isset($calls[$callId])) {
+                    $calls[$callId]['group_id'] = (int)$group['id'];
+                    $calls[$callId]['group_user'] = $addUserId;
+                    $calls[$callId]['group_title'] = (string)$group['title'];
+                    $calls[$callId]['group_name'] = (string)$group['name'];
+                }
+            }
+            // The other person in the call follows into the group call.
+            $move = [
+                'type' => 'call',
+                'action' => 'move',
+                'from' => $userId,
+                'from_name' => (string)($clients[$clientId]['name'] ?? 'Someone'),
+                'call_id' => $callId,
+                'conversation_id' => (int)$group['id'],
+                'title' => (string)$group['title'],
+                'media' => $addMedia,
+            ];
+            foreach ($clients as $otherId => $other) {
+                if ((int)($other['user_id'] ?? 0) === $to) ws_send($clients, $otherId, $move);
+            }
+            ws_send($clients, $clientId, [
+                'type' => 'call',
+                'action' => 'added',
+                'from' => $userId,
+                'call_id' => $callId,
+                'conversation_id' => (int)$group['id'],
+                'title' => (string)$group['title'],
+                'media' => $addMedia,
+                'user_id' => $addUserId,
+                'name' => (string)$group['name'],
+            ]);
+            ws_log("call {$callId} added user {$addUserId} into group {$group['id']}");
             return;
         }
         // A second tab of the same person must not answer a call that another
@@ -807,6 +962,19 @@ function ws_handle(array &$clients, int $clientId, string $payload, array &$call
             'from_name' => (string)($clients[$clientId]['name'] ?? 'Someone'),
             'call_id' => $callId,
         ];
+        if ($action === 'move') {
+            // A one-to-one call moves into a group chat: both people must belong
+            // to that group, and the other side follows them there.
+            $moveTo = (int)($data['conversation_id'] ?? 0);
+            $inGroup = $moveTo > 0 && ws_db(function (PDO $pdo) use ($moveTo, $userId, $to): bool {
+                $stmt = $pdo->prepare('SELECT COUNT(*) FROM conversation_participants WHERE conversation_id = ? AND user_id IN (?, ?)');
+                $stmt->execute([$moveTo, $userId, $to]);
+                return (int)$stmt->fetchColumn() === 2;
+            });
+            if (!$inGroup) return;
+            $outgoing['conversation_id'] = $moveTo;
+            $outgoing['media'] = ($data['media'] ?? '') === 'audio' ? 'audio' : 'video';
+        }
         if ($action === 'invite' || $action === 'accept') {
             $outgoing['media'] = ($data['media'] ?? '') === 'audio' ? 'audio' : 'video';
             $outgoing['sdp'] = is_string($data['sdp'] ?? null) ? substr($data['sdp'], 0, 40000) : '';

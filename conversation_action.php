@@ -24,6 +24,10 @@ if ($groupId > 0) {
 
     if ($action === 'rename') {
         $title = trim((string)($_POST['title'] ?? ''));
+        if (has_styled_text($title)) {
+            flash(STYLED_TEXT_MESSAGE, 'error');
+            redirect($optionsUrl . '#name');
+        }
         if ($title === '') {
             flash('Give the group a name.', 'error');
             redirect($optionsUrl . '#name');

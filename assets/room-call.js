@@ -9,9 +9,29 @@ document.addEventListener('DOMContentLoaded', () => {
   // A group chat opens the panel inside the call modal; a room has no modal.
   const overlay = document.querySelector('[data-room-call-overlay]');
   const startButtons = Array.from(document.querySelectorAll('[data-room-call-start]'));
-  const live = window.KoodbookRoomLive;
   const configEl = document.getElementById('room-config');
-  if (!panel || !startButtons.length || !configEl || !live) return;
+  if (!panel || !configEl) return;
+
+  // A group chat and a project room signal over the chat socket that
+  // assets/room.js keeps open. A one-to-one chat page has no chat socket, so the
+  // call socket from assets/call-global.js carries the group call there.
+  function bridge() {
+    return window.KoodbookRoomLive || window.KoodbookCallLive || null;
+  }
+  const live = {
+    send: (payload) => {
+      const socket = bridge();
+      return !!(socket && typeof socket.send === 'function' && socket.send(payload));
+    },
+    isLive: () => {
+      const socket = bridge();
+      return !!(socket && typeof socket.isLive === 'function' && socket.isLive());
+    },
+    on: (listener) => {
+      const socket = bridge();
+      if (socket && typeof socket.on === 'function') socket.on(listener);
+    },
+  };
 
   let config;
   try {
@@ -19,7 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch {
     return;
   }
-  const conversationId = Number(config.conversationId) || 0;
+  // A one-to-one call that moves into a group chat changes this id in place.
+  let conversationId = Number(config.conversationId) || 0;
   const myId = Number(config.userId) || 0;
   if (!conversationId || !myId) return;
   const autoJoin = new URLSearchParams(location.search).has('joincall');
@@ -43,6 +64,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const peopleList = panel.querySelector('[data-room-call-people-list]');
   const peopleCount = panel.querySelector('[data-room-call-count]');
   const toastsEl = panel.querySelector('[data-room-call-toasts]');
+  // Adding more people to a running group call.
+  const addButton = panel.querySelector('[data-room-call-add]');
+  const addPanel = panel.querySelector('[data-room-call-add-people]');
+  const addSearch = panel.querySelector('[data-room-call-people-search]');
+  const addList = panel.querySelector('[data-room-call-add-list]');
+  const addStatus = panel.querySelector('[data-room-call-add-status]');
 
   const iceServers = Array.isArray(config.iceServers) && config.iceServers.length
     ? config.iceServers
@@ -92,7 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const waiting = Number(config.projectId) > 0
       ? 'Waiting for the team — share the room link.'
       : 'Waiting for the others to join.';
-    setStatus(total === 1 ? waiting : total + ' in the call');
+    setStatus(total === 1 ? waiting : (total === 2 ? 'In the call' : total + ' in the call'));
   }
 
   // Short notice over the tiles when somebody joins or leaves.
@@ -116,7 +143,13 @@ document.addEventListener('DOMContentLoaded', () => {
       muteButton.setAttribute('aria-label', muteButton.title);
       muteButton.hidden = !inCall;
     }
-    if (titleEl) titleEl.textContent = media === 'audio' ? 'Group voice call' : 'Group video call';
+    if (titleEl) {
+      // Two people read as a one-to-one call, as they do in Messenger.
+      const other = joined && peers.size === 1 ? [...peers.values()][0].name : '';
+      titleEl.textContent = other
+        ? (media === 'audio' ? 'Voice call with ' : 'Video call with ') + other
+        : (media === 'audio' ? 'Group voice call' : 'Group video call');
+    }
     if (cameraButton) {
       cameraButton.classList.toggle('is-off', !cameraOn);
       cameraButton.setAttribute('aria-pressed', cameraOn ? 'false' : 'true');
@@ -126,6 +159,9 @@ document.addEventListener('DOMContentLoaded', () => {
         || localStream.getVideoTracks().length === 0;
     }
     if (leaveButton) leaveButton.hidden = !inCall;
+    // Only a group chat takes a new member; a project room has its own list.
+    if (addButton) addButton.hidden = !inCall || Number(config.projectId) > 0;
+    if (!inCall) closeAddPeople();
     if (joinButton) joinButton.hidden = inCall || !invited;
     if (closeButton) closeButton.hidden = inCall;
     if (micOnIcon) micOnIcon.hidden = muted;
@@ -135,8 +171,105 @@ document.addEventListener('DOMContentLoaded', () => {
     paintTile(localView, { muted, camera: cameraOn });
     const total = joined ? peers.size + 1 : 0;
     if (grid) grid.dataset.count = String(total);
+    // Two people read as a one-to-one call: no people list, plain view.
+    panel.dataset.size = String(total);
     if (peopleCount) peopleCount.textContent = String(total);
     renderPeople();
+  }
+
+  /* ---------- add people to the call ---------- */
+
+  function setAddStatus(text) {
+    if (!addStatus) return;
+    addStatus.textContent = text || '';
+    addStatus.hidden = !text;
+  }
+
+  function closeAddPeople() {
+    if (!addPanel) return;
+    addPanel.hidden = true;
+    if (addButton) addButton.setAttribute('aria-expanded', 'false');
+  }
+
+  let addTimer = null;
+  // People this page has asked to add, until the server answers. Their names
+  // show as "Added" and cannot be clicked twice, even after a new search.
+  const pendingAdds = new Set();
+
+  // With no query the list is the people this member follows; a query searches
+  // all active developers. People already in the chat are left out.
+  // keepStatus leaves a message that is already shown ("X was asked to join")
+  // alone while the list behind it is refreshed.
+  function loadAddPeople(keepStatus = false) {
+    if (!addList) return;
+    const query = addSearch ? addSearch.value.trim() : '';
+    if (!keepStatus) setAddStatus(query === '' ? 'Looking for the people you follow…' : 'Searching…');
+    fetch('call_search.php?group=' + encodeURIComponent(String(conversationId))
+      + '&q=' + encodeURIComponent(query), {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!data || !Array.isArray(data.people)) throw new Error('unreadable');
+        addList.replaceChildren();
+        if (!data.people.length) {
+          if (!keepStatus) {
+            setAddStatus(query === ''
+              ? 'The people you follow are already in this chat. Type a name to find anyone.'
+              : 'No developer matches that name.');
+          }
+          return;
+        }
+        if (!keepStatus) setAddStatus(query === '' ? 'People you follow. Type a name to find anyone.' : '');
+        data.people.forEach((person) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'call-people-item';
+          paintAddItem(button, person);
+          button.addEventListener('click', () => addToCall(Number(person.id) || 0, String(person.name || ''), button));
+          addList.appendChild(button);
+        });
+      })
+      .catch(() => {
+        if (!keepStatus) setAddStatus('The people could not be loaded. Try again.');
+      });
+  }
+
+  // A name that was already asked for shows as Added and cannot be clicked
+  // again, so one person is never added twice.
+  function paintAddItem(button, person) {
+    const id = Number(person.id) || 0;
+    const name = String(person.name || 'Developer');
+    button.dataset.userId = String(id);
+    const added = pendingAdds.has(id);
+    button.disabled = added;
+    button.classList.toggle('is-added', added);
+    button.textContent = added ? name + ' · Added' : name;
+    return button;
+  }
+
+  function addToCall(id, name, button) {
+    if (!id || !joined || pendingAdds.has(id)) return;
+    pendingAdds.add(id);
+    live.send({ type: 'room_call', action: 'add', conversation_id: conversationId, user_id: id });
+    if (button) paintAddItem(button, { id, name });
+    setAddStatus('Adding ' + (name || 'this person') + ' to the call…');
+  }
+
+  function toggleAddPeople() {
+    if (!addPanel) return;
+    if (!addPanel.hidden) {
+      closeAddPeople();
+      return;
+    }
+    addPanel.hidden = false;
+    if (addButton) addButton.setAttribute('aria-expanded', 'true');
+    if (addSearch) {
+      addSearch.value = '';
+      addSearch.focus();
+    }
+    loadAddPeople();
   }
 
   /* ---------- media ---------- */
@@ -655,9 +788,18 @@ document.addEventListener('DOMContentLoaded', () => {
     render();
   }
 
+  // A one-to-one call and a group call cannot share the camera, so one call at
+  // a time: joining a group call ends the call that still holds the screen.
+  function endOtherCall() {
+    const other = window.KoodbookCall;
+    if (!other || typeof other.isBusy !== 'function' || !other.isBusy()) return;
+    if (typeof other.hangUp === 'function') other.hangUp();
+  }
+
   async function start(requestedMedia) {
     if (joined) return;
     if (requestedMedia === 'audio' || requestedMedia === 'video') media = requestedMedia;
+    endOtherCall();
     if (!live.isLive()) {
       showPanel();
       setStatus('The live connection is not ready. Wait until the chat shows "Live" and try again.', true);
@@ -692,6 +834,10 @@ document.addEventListener('DOMContentLoaded', () => {
     startMonitor(myId, localStream);
     joined = true;
     invited = false;
+    // The card that offered this call has done its job.
+    if (window.KoodbookCall && typeof window.KoodbookCall.hideGroupNotice === 'function') {
+      window.KoodbookCall.hideGroupNotice();
+    }
     render();
     setStatus('Joining the call…');
     live.send({ type: 'room_call', action: 'join', conversation_id: conversationId, media });
@@ -888,20 +1034,44 @@ document.addEventListener('DOMContentLoaded', () => {
       endCall('The call is full (' + (data.limit || limit) + ' people). Try again when someone leaves.');
       return;
     }
+    if (data.action === 'added') {
+      // The new member is in the chat now, so the list behind the message is
+      // refreshed without hiding the confirmation. The name stays out of it.
+      pendingAdds.delete(Number(data.user_id) || 0);
+      setAddStatus((String(data.name || 'A developer')) + ' was asked to join the call.');
+      loadAddPeople(true);
+      return;
+    }
+    if (data.action === 'add_failed') {
+      // The name goes back so it can be tried again.
+      pendingAdds.delete(Number(data.user_id) || 0);
+      setAddStatus(String(data.message || 'That person could not be added.'));
+      loadAddPeople(true);
+      return;
+    }
     if (data.action === 'signal') onSignal(data);
   }
 
   // A member who opens this chat during a call must see the Join button, so ask
   // the server for the call state as soon as the socket is live.
-  const statusTimer = setInterval(() => {
-    if (!live.isLive()) return;
-    clearInterval(statusTimer);
-    live.send({ type: 'room_call', action: 'status', conversation_id: conversationId });
-  }, 1200);
+  // Only a chat or room page starts a call here; a one-to-one page joins one
+  // that is already running, when the call moves into the group chat.
+  if (startButtons.length) {
+    const statusTimer = setInterval(() => {
+      if (!live.isLive()) return;
+      clearInterval(statusTimer);
+      live.send({ type: 'room_call', action: 'status', conversation_id: conversationId });
+    }, 1200);
+  }
 
   // The chat page has a voice button and a video button; the room has one.
   startButtons.forEach((button) => {
     button.addEventListener('click', () => start(button.dataset.callMedia));
+  });
+  if (addButton) addButton.addEventListener('click', toggleAddPeople);
+  if (addSearch) addSearch.addEventListener('input', () => {
+    clearTimeout(addTimer);
+    addTimer = setTimeout(loadAddPeople, 250);
   });
   if (muteButton) muteButton.addEventListener('click', toggleMute);
   if (cameraButton) cameraButton.addEventListener('click', toggleCamera);
@@ -924,13 +1094,51 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  live.on(handle);
+  // The socket may not exist yet when this file runs, so the listener is added
+  // again when a call moves in.
+  let listening = false;
+  function listen() {
+    if (listening) return;
+    listening = true;
+    live.on(handle);
+  }
+  listen();
+
+  // A running one-to-one call moves into a new group chat: the same camera and
+  // microphone carry on here, and the panel becomes the group call. The
+  // one-to-one chat is not changed.
+  function adopt(options) {
+    const opts = options || {};
+    const nextId = Number(opts.conversationId) || 0;
+    const stream = opts.stream || null;
+    if (!nextId || joined || !stream || !stream.getTracks().length) return false;
+    conversationId = nextId;
+    media = opts.media === 'audio' ? 'audio' : 'video';
+    localStream = stream;
+    muted = false;
+    cameraOn = localStream.getVideoTracks().length > 0;
+    localView = createTile(myId, 'You', true);
+    localView.video.srcObject = localStream;
+    localView.video.play().catch(() => { /* local preview */ });
+    startMonitor(myId, localStream);
+    joined = true;
+    invited = false;
+    listen();
+    showPanel();
+    render();
+    setStatus('Joining the call…');
+    live.send({ type: 'room_call', action: 'join', conversation_id: conversationId, media });
+    startWatchdog();
+    return true;
+  }
 
   // The group call notice in assets/call-global.js joins through this panel,
   // so a member on the chat page joins without a page load.
   window.KoodbookRoomCall = {
     join: (wanted) => start(wanted === 'audio' ? 'audio' : 'video'),
+    leave: () => closePanel(),
     isJoined: () => joined,
+    adopt,
   };
 
   window.addEventListener('offline', () => {

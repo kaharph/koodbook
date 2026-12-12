@@ -19,7 +19,7 @@ $counts = $pdo->prepare('SELECT (SELECT COUNT(*) FROM posts p WHERE p.user_id=? 
 $counts->execute(array_merge([$id], $visibilityParams, [$id, $id]));
 $stats = $counts->fetch();
 $reputation = user_reputation($pdo, $id);
-$tabs = ['all' => 'All', 'discussion' => 'Discussions', 'question' => 'Questions', 'snippet' => 'Snippets', 'project' => 'Projects', 'media' => 'Media'];
+$tabs = ['all' => 'All', 'discussion' => 'Discussions', 'question' => 'Questions', 'snippet' => 'Snippets', 'project' => 'Projects', 'poll' => 'Polls', 'media' => 'Media'];
 // A repeated query param (?tab[]=…) arrives as an array; treat it as the default.
 $tab = is_string($_GET['tab'] ?? null) ? $_GET['tab'] : 'all';
 if (!isset($tabs[$tab])) $tab = 'all';

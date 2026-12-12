@@ -33,6 +33,9 @@ $gifUrl = giphy_url((string)($_POST['gif_url'] ?? ''));
 if (trim((string)($_POST['gif_url'] ?? '')) !== '' && $gifUrl === null) {
     comment_post_error('That GIF could not be attached. Pick one from the GIF picker.', $returnToPost);
 }
+if (has_styled_text($comment)) {
+    comment_post_error(STYLED_TEXT_MESSAGE, $returnToPost);
+}
 if (($comment === '' && $gifUrl === null) || mb_strlen($comment) > 2000) {
     comment_post_error('Comment must be between 1 and 2,000 characters.', $returnToPost);
 }

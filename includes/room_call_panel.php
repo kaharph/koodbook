@@ -30,10 +30,17 @@ $roomCallModal = !empty($roomCallAsModal);
         </aside>
     </div>
     <p class="room-call-toasts" data-room-call-toasts role="status" aria-live="polite"></p>
+    <div class="call-people room-call-add-people" data-room-call-add-people hidden>
+        <p class="call-people-title">Add people to this call</p>
+        <input class="call-people-search" type="search" data-room-call-people-search placeholder="Search people" aria-label="Search people by name">
+        <div class="call-people-list" data-room-call-add-list></div>
+        <p class="call-people-status" data-room-call-add-status hidden></p>
+    </div>
     <div class="room-call-bar">
+        <button class="button button-small button-secondary" type="button" data-room-call-add hidden aria-expanded="false" title="Add people to this call" aria-label="Add people to this call"><?= icon('users') ?></button>
         <button class="button button-small button-secondary" type="button" data-room-call-mute aria-pressed="false" title="Mute microphone" aria-label="Mute microphone"><span data-icon-mic><?= icon('mic') ?></span><span data-icon-mic-off hidden><?= icon('mic-off') ?></span></button>
         <button class="button button-small button-secondary" type="button" data-room-call-camera aria-pressed="false" title="Turn camera off" aria-label="Turn camera off"><span data-icon-video><?= icon('video') ?></span><span data-icon-video-off hidden><?= icon('video-off') ?></span></button>
-        <button class="button button-small room-call-leave" type="button" data-room-call-leave title="Leave the call"><?= icon('logout') ?> <span>Leave call</span></button>
+        <button class="button button-small room-call-leave" type="button" data-room-call-leave title="Leave the call"><?= icon('logout', 'room-call-leave-icon-room') ?><?= icon('phone', 'room-call-leave-icon-card') ?> <span>Leave call</span></button>
     </div>
 </section>
 <?php if ($roomCallModal): ?>

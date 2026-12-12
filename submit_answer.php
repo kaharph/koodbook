@@ -11,6 +11,10 @@ if (!rate_limit_attempt($pdo, 'answer', 20, 3600, 'user:' . $user['id'])) {
 $questionId = (int)($_POST['question_id'] ?? 0);
 $body = trim((string)($_POST['body'] ?? ''));
 $returnTo = safe_return_path($_POST['return_to'] ?? '', 'questions.php');
+if (has_styled_text($body)) {
+    flash(STYLED_TEXT_MESSAGE, 'error');
+    redirect($returnTo);
+}
 if ($body === '' || mb_strlen($body) > 20000) {
     flash('Answer must be between 1 and 20,000 characters.', 'error');
     redirect($returnTo);

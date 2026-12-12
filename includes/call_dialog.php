@@ -19,9 +19,15 @@
                 <button class="message-icon-button call-decline" type="button" data-call-decline hidden title="Decline call" aria-label="Decline call"><?= icon('phone', 'phone-down') ?></button>
                 <button class="message-icon-button" type="button" data-call-mute hidden aria-pressed="false" title="Mute microphone" aria-label="Mute microphone"><span data-icon-mic><?= icon('mic') ?></span><span data-icon-mic-off hidden><?= icon('mic-off') ?></span></button>
                 <button class="message-icon-button" type="button" data-call-camera hidden aria-pressed="false" title="Turn camera off" aria-label="Turn camera off"><span data-icon-video><?= icon('video') ?></span><span data-icon-video-off hidden><?= icon('video-off') ?></span></button>
+                <button class="message-icon-button" type="button" data-call-add hidden aria-expanded="false" title="Add people to this call" aria-label="Add people to this call"><?= icon('users') ?></button>
                 <button class="message-icon-button call-hangup" type="button" data-call-hangup hidden title="Hang up" aria-label="Hang up"><?= icon('phone', 'phone-down') ?></button>
             </div>
             <p class="call-note" data-call-note hidden></p>
+        </div>
+        <div class="call-people" data-call-people hidden>
+            <p class="call-people-title">Add people to this call</p>
+            <div class="call-people-list" data-call-people-list></div>
+            <p class="call-people-status" data-call-people-status hidden></p>
         </div>
     </div>
 </div>
